@@ -1,5 +1,5 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "../vendor/react-jsx-runtime.js";
-import { useState } from '../vendor/react-shim.js';
+import { useRef, useState } from '../vendor/react-shim.js';
 import { ScreenHead } from '../components/Parts.js';
 import { Icon } from '../components/Icon.js';
 import { api } from '../api.js';
@@ -21,6 +21,8 @@ export function SettingsScreen({ state, reload, notify, }) {
     const [scanNote, setScanNote] = useState(null);
     const [mail, setMail] = useState({ ...state.settings.mail, pass: '' });
     const [busy, setBusy] = useState(null);
+    const [backupMsg, setBackupMsg] = useState(null);
+    const fileRef = useRef(null);
     const save = async (label) => {
         setBusy(label);
         try {
@@ -195,19 +197,29 @@ export function SettingsScreen({ state, reload, notify, }) {
                                                         catch (err) {
                                                             notify(err instanceof Error ? err.message : 'Не удалось скачать', 'bad');
                                                         }
-                                                    }, children: [_jsx(Icon, { name: "download", size: 13 }), "\u0421\u043A\u0430\u0447\u0430\u0442\u044C JSON"] }), _jsxs("label", { className: "btn btn-sm", style: { cursor: 'pointer' }, children: ["\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C JSON", _jsx("input", { type: "file", accept: "application/json,.json", className: "visually-hidden", onChange: async (e) => {
-                                                                const file = e.target.files?.[0];
-                                                                e.target.value = '';
-                                                                if (!file)
-                                                                    return;
-                                                                try {
-                                                                    const parsed = JSON.parse(await file.text());
-                                                                    const res = await api.importBackup(parsed);
-                                                                    await reload();
-                                                                    notify(`Загружено подписок: ${res.count}`);
-                                                                }
-                                                                catch (err) {
-                                                                    notify(err instanceof Error ? err.message : 'Не удалось загрузить файл', 'bad');
-                                                                }
-                                                            } })] })] })) : (_jsxs("a", { className: "btn btn-sm", href: "/api/export", children: [_jsx(Icon, { name: "download", size: 13 }), "\u0421\u043A\u0430\u0447\u0430\u0442\u044C CSV"] })) })] }), _jsx("hr", { className: "divider" }), _jsxs("section", { "aria-labelledby": "how", children: [_jsx("div", { className: "panel-head", children: _jsx("h2", { className: "panel-title", id: "how", children: "\u041A\u0430\u043A \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u0441\u043B\u0435\u0436\u0435\u043D\u0438\u0435" }) }), _jsxs("ol", { className: "small muted", style: { margin: 0, paddingLeft: '1.1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }, children: [_jsx("li", { children: "\u041A\u0430\u0436\u0434\u044B\u0435 \u043F\u043E\u043B\u0447\u0430\u0441\u0430 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0435 \u0441\u0432\u0435\u0440\u044F\u0435\u0442 \u0434\u0430\u0442\u044B \u0432 \u0440\u0435\u0435\u0441\u0442\u0440\u0435 \u0441 \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u0451\u043C." }), _jsx("li", { children: "\u041F\u0440\u043E\u043F\u0443\u0449\u0435\u043D\u043D\u044B\u0435 \u043E\u043F\u043B\u0430\u0442\u044B \u043F\u043E\u043F\u0430\u0434\u0430\u044E\u0442 \u0432 \u0438\u0441\u0442\u043E\u0440\u0438\u044E, \u0434\u0430\u0442\u0430 \u043F\u0440\u043E\u0434\u043B\u0435\u043D\u0438\u044F \u0441\u0434\u0432\u0438\u0433\u0430\u0435\u0442\u0441\u044F \u0432\u043F\u0435\u0440\u0451\u0434 \u0441\u0430\u043C\u0430." }), _jsx("li", { children: "\u0417\u0430 \u0443\u043A\u0430\u0437\u0430\u043D\u043D\u043E\u0435 \u0447\u0438\u0441\u043B\u043E \u0434\u043D\u0435\u0439 \u0434\u043E \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0435\u0433\u043E \u0441\u043F\u0438\u0441\u0430\u043D\u0438\u044F \u043F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u0441\u0438\u0433\u043D\u0430\u043B." }), _jsx("li", { children: "\u0420\u0430\u0437 \u0432 \u0441\u0443\u0442\u043A\u0438 \u0441\u0432\u043E\u0434\u043A\u0430 \u0443\u0445\u043E\u0434\u0438\u0442 \u0432 Telegram \u0438\u043B\u0438 \u043D\u0430 \u043F\u043E\u0447\u0442\u0443, \u0435\u0441\u043B\u0438 \u043A\u0430\u043D\u0430\u043B \u0432\u043A\u043B\u044E\u0447\u0451\u043D." })] })] })] })] })] }));
+                                                    }, children: [_jsx(Icon, { name: "download", size: 13 }), "\u0421\u043A\u0430\u0447\u0430\u0442\u044C JSON"] }), _jsxs("button", { type: "button", className: "btn btn-sm", disabled: busy === 'backup-import', onClick: () => fileRef.current?.click(), children: [_jsx(Icon, { name: "upload", size: 13 }), busy === 'backup-import' ? 'Загружаю…' : 'Загрузить JSON'] }), _jsx("input", { ref: fileRef, type: "file", className: "visually-hidden", onChange: async (e) => {
+                                                        const file = e.target.files?.[0];
+                                                        e.target.value = '';
+                                                        if (!file)
+                                                            return;
+                                                        setBusy('backup-import');
+                                                        setBackupMsg(null);
+                                                        try {
+                                                            const text = await file.text();
+                                                            const parsed = JSON.parse(text);
+                                                            const res = await api.importBackup(parsed);
+                                                            await reload();
+                                                            const msg = `Готово: загружено подписок — ${res.count}. Данные сохранены и синхронизированы.`;
+                                                            setBackupMsg({ text: msg, tone: 'good' });
+                                                            notify(msg);
+                                                        }
+                                                        catch (err) {
+                                                            const msg = 'Ошибка импорта: ' + (err instanceof Error ? err.message : 'не удалось прочитать файл');
+                                                            setBackupMsg({ text: msg, tone: 'bad' });
+                                                            notify(msg, 'bad');
+                                                        }
+                                                        finally {
+                                                            setBusy(null);
+                                                        }
+                                                    } })] })) : (_jsxs("a", { className: "btn btn-sm", href: "/api/export", children: [_jsx(Icon, { name: "download", size: 13 }), "\u0421\u043A\u0430\u0447\u0430\u0442\u044C CSV"] })) }), backupMsg ? (_jsx("p", { className: "hint", "data-tone": backupMsg.tone, role: "status", style: { marginTop: '0.5rem' }, children: backupMsg.text })) : null] }), _jsx("hr", { className: "divider" }), _jsxs("section", { "aria-labelledby": "how", children: [_jsx("div", { className: "panel-head", children: _jsx("h2", { className: "panel-title", id: "how", children: "\u041A\u0430\u043A \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u0441\u043B\u0435\u0436\u0435\u043D\u0438\u0435" }) }), _jsxs("ol", { className: "small muted", style: { margin: 0, paddingLeft: '1.1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }, children: [_jsx("li", { children: "\u041A\u0430\u0436\u0434\u044B\u0435 \u043F\u043E\u043B\u0447\u0430\u0441\u0430 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0435 \u0441\u0432\u0435\u0440\u044F\u0435\u0442 \u0434\u0430\u0442\u044B \u0432 \u0440\u0435\u0435\u0441\u0442\u0440\u0435 \u0441 \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u0451\u043C." }), _jsx("li", { children: "\u041F\u0440\u043E\u043F\u0443\u0449\u0435\u043D\u043D\u044B\u0435 \u043E\u043F\u043B\u0430\u0442\u044B \u043F\u043E\u043F\u0430\u0434\u0430\u044E\u0442 \u0432 \u0438\u0441\u0442\u043E\u0440\u0438\u044E, \u0434\u0430\u0442\u0430 \u043F\u0440\u043E\u0434\u043B\u0435\u043D\u0438\u044F \u0441\u0434\u0432\u0438\u0433\u0430\u0435\u0442\u0441\u044F \u0432\u043F\u0435\u0440\u0451\u0434 \u0441\u0430\u043C\u0430." }), _jsx("li", { children: "\u0417\u0430 \u0443\u043A\u0430\u0437\u0430\u043D\u043D\u043E\u0435 \u0447\u0438\u0441\u043B\u043E \u0434\u043D\u0435\u0439 \u0434\u043E \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0435\u0433\u043E \u0441\u043F\u0438\u0441\u0430\u043D\u0438\u044F \u043F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u0441\u0438\u0433\u043D\u0430\u043B." }), _jsx("li", { children: "\u0420\u0430\u0437 \u0432 \u0441\u0443\u0442\u043A\u0438 \u0441\u0432\u043E\u0434\u043A\u0430 \u0443\u0445\u043E\u0434\u0438\u0442 \u0432 Telegram \u0438\u043B\u0438 \u043D\u0430 \u043F\u043E\u0447\u0442\u0443, \u0435\u0441\u043B\u0438 \u043A\u0430\u043D\u0430\u043B \u0432\u043A\u043B\u044E\u0447\u0451\u043D." })] })] })] })] })] }));
 }
