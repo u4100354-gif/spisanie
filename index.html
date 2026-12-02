@@ -2,9 +2,15 @@
 <html lang="ru">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f5f0e6" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Списание" />
     <title>Списание: подписки под присмотром</title>
     <meta name="description" content="Личный реестр подписок: даты продлений, суммы, напоминания заранее." />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./mark.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600&family=Onest:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -1741,15 +1747,112 @@ textarea.input {
   }
 }
 
+.tabbar,
+.rail-mobile-out {
+  display: none;
+}
+
 @media (max-width: 720px) {
-  .nav {
-    flex-direction: row;
-    flex-wrap: wrap;
-    overflow-x: visible;
+  .rail {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    justify-content: space-between;
+    padding: calc(var(--space-3) + env(safe-area-inset-top, 0px)) var(--space-4) var(--space-3);
+    border-right: 0;
+    border-bottom: 1px solid var(--ink);
+    background: var(--paper);
+    overflow: visible;
   }
 
-  .nav button {
-    width: auto;
+  .rail .nav {
+    display: none;
+  }
+
+  .rail-mobile-out {
+    display: inline-flex;
+  }
+
+  .main {
+    padding: var(--space-4) var(--space-4) calc(5.5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .tabbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    background: var(--paper);
+    border-top: 1px solid var(--ink);
+    padding: var(--space-1) var(--space-1) calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .tabbar button {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    min-height: 3.125rem;
+    padding: var(--space-1) 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink-3);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    line-height: 1;
+    cursor: pointer;
+    transition: color var(--fast) var(--ease);
+  }
+
+  .tabbar button[aria-current='page'] {
+    color: var(--amber);
+  }
+
+  .tabbar button[aria-current='page']::before {
+    content: '';
+    position: absolute;
+    top: calc(var(--space-1) * -1);
+    left: var(--space-3);
+    right: var(--space-3);
+    height: 2px;
+    background: var(--amber);
+  }
+
+  .tabbar-ico {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .tabbar-badge {
+    position: absolute;
+    top: -0.25rem;
+    right: -0.5rem;
+    min-width: 1rem;
+    height: 1rem;
+    padding: 0 var(--space-1);
+    border-radius: var(--radius-pill);
+    background: var(--ink);
+    color: var(--paper);
+    font-family: var(--font-mono);
+    font-size: 0.625rem;
+    line-height: 1rem;
+    text-align: center;
+  }
+
+  .tabbar button[aria-current='page'] .tabbar-badge {
+    background: var(--amber);
+    color: var(--amber-ink);
+  }
+
+  .toast {
+    bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
   }
 }
 
