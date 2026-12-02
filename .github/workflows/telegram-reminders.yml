@@ -1,0 +1,29 @@
+name: Telegram Reminders
+
+on:
+  schedule:
+    # Каждый день в 09:00 по Владивостоку (UTC+10 = 23:00 UTC)
+    - cron: '0 23 * * *'
+  workflow_dispatch:
+    inputs:
+      force_send:
+        description: 'Отправить тестовое сообщение даже если нет ближайших списаний'
+        required: false
+        default: 'true'
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check subscriptions and notify Telegram
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FORCE_SEND: ${{ github.event.inputs.force_send || 'false' }}
+          TZ_OFFSET_HOURS: '10'
+        run: node .github/scripts/remind.mjs
