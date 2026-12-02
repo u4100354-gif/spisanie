@@ -16,6 +16,7 @@ export function isFirebaseConfigured() {
 const CDN = 'https://www.gstatic.com/firebasejs/11.0.2/';
 const dynImport = (url) => (new Function('u', 'return import(u)'))(url);
 let sdkPromise = null;
+let cachedSdk = null;
 let currentUid = null;
 export function getCurrentUid() {
     return currentUid;
@@ -23,6 +24,8 @@ export function getCurrentUid() {
 async function getSdk() {
     if (!isFirebaseConfigured())
         throw new Error('Firebase не настроен');
+    if (cachedSdk)
+        return cachedSdk;
     if (!sdkPromise) {
         sdkPromise = (async () => {
             const [appMod, authMod, fsMod] = await Promise.all([
@@ -33,7 +36,8 @@ async function getSdk() {
             const app = appMod.getApps().length ? appMod.getApp() : appMod.initializeApp(FIREBASE_CONFIG);
             const auth = authMod.getAuth(app);
             const db = fsMod.getFirestore(app);
-            return { authMod, fsMod, auth, db };
+            cachedSdk = { authMod, fsMod, auth, db };
+            return cachedSdk;
         })();
     }
     return sdkPromise;
@@ -45,6 +49,8 @@ export function subscribeAuth(cb) {
         .then(({ authMod, auth }) => {
         if (!active)
             return;
+        // Обрабатываем возврат после signInWithRedirect (если сработал фолбэк)
+        authMod.getRedirectResult(auth).catch(() => { });
         unsub = authMod.onAuthStateChanged(auth, (u) => {
             currentUid = u ? u.uid : null;
             cb(u ? { uid: u.uid, email: u.email, displayName: u.displayName } : null);
@@ -60,9 +66,22 @@ export function subscribeAuth(cb) {
     };
 }
 export async function signInGoogle() {
-    const { authMod, auth } = await getSdk();
+    // Важно для iOS Safari: вызываем signInWithPopup синхронно в клике, без лишнего await до открытия окна
+    const sdk = cachedSdk || (await getSdk());
+    const { authMod, auth } = sdk;
     const provider = new authMod.GoogleAuthProvider();
-    await authMod.signInWithPopup(auth, provider);
+    provider.setCustomParameters({ prompt: 'select_account' });
+    try {
+        await authMod.signInWithPopup(auth, provider);
+    }
+    catch (err) {
+        const code = err?.code || '';
+        if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+            await authMod.signInWithRedirect(auth, provider);
+            return;
+        }
+        throw err;
+    }
 }
 export async function signInEmail(email, password) {
     const { authMod, auth } = await getSdk();
@@ -98,7 +117,7 @@ export function formatAuthError(err) {
     if (code === 'auth/invalid-email')
         return 'Проверьте формат почты';
     if (code === 'auth/popup-closed-by-user')
-        return 'Окно входа закрыто';
+        return 'Окно входа закрыто. В Safari на iPhone разрешите всплывающие окна или войдите по почте и паролю ниже';
     if (code === 'auth/unauthorized-domain')
         return 'Домен не добавлен в Firebase → Authentication → Authorized domains';
     return err instanceof Error ? err.message : 'Не удалось войти';
