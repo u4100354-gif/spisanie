@@ -34,4 +34,6 @@ export const api = {
     importCsv: (csv) => request('/import', { method: 'POST', body: JSON.stringify({ csv }) }),
     scan: (body) => request('/scan', { method: 'POST', body: JSON.stringify(body) }),
     acceptScan: (items) => request('/scan/accept', { method: 'POST', body: JSON.stringify({ items }) }),
+    exportBackup: () => request('/backup/export'),
+    importBackup: (data) => request('/backup/import', { method: 'POST', body: JSON.stringify(data) }),
 };

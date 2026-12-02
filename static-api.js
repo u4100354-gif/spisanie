@@ -1,9 +1,26 @@
 // @ts-nocheck
-// Статичная версия для GitHub Pages: тот же API, но данные живут в localStorage браузера.
+// Статичная версия для GitHub Pages: данные в Firestore (если настроен Firebase) или в localStorage браузера.
 import { advance, convert, diffDays, money, monthlyEquivalent, todayISO, PERIODS } from './domain.js';
+import { getCurrentUid, isFirebaseConfigured, loadUserDoc, saveUserDoc } from './firebase.js';
 const KEY = 'spisanie-static-v1';
 const nowISO = () => new Date().toISOString();
 const round2 = (n) => Math.round(n * 100) / 100;
+function emptyDb() {
+    return {
+        nextId: 1,
+        subs: [],
+        accounts: [],
+        charges: [],
+        settings: {
+            defaultRemindDays: 7,
+            rates: { RUB: 1, USD: 85.24, EUR: 92.9 },
+            rateMarkup: 3,
+            ratesAuto: true,
+            ratesUpdatedOn: '',
+            ratesSource: '',
+        },
+    };
+}
 async function fetchLiveRatesBrowser(markupPercent = 0) {
     const mult = 1 + (Number(markupPercent) || 0) / 100;
     let usdRub = null;
@@ -45,19 +62,37 @@ async function maybeRefreshRates(db, force = false, customMarkup) {
     db.settings.rateMarkup = markup;
     db.settings.ratesUpdatedOn = today;
     db.settings.ratesSource = res.source;
-    save(db);
+    await save(db);
     return true;
 }
 async function load() {
+    const uid = isFirebaseConfigured() ? getCurrentUid() : null;
+    if (uid) {
+        const cloud = await loadUserDoc(uid);
+        if (cloud && Array.isArray(cloud.subs)) {
+            localStorage.setItem(KEY + '-' + uid, JSON.stringify(cloud));
+            return cloud;
+        }
+        const fresh = emptyDb();
+        await saveUserDoc(uid, fresh);
+        localStorage.setItem(KEY + '-' + uid, JSON.stringify(fresh));
+        return fresh;
+    }
     const raw = localStorage.getItem(KEY);
     if (raw)
         return JSON.parse(raw);
     const res = await fetch('./seed.json');
     const seed = await res.json();
-    save(seed);
+    await save(seed);
     return seed;
 }
-function save(db) {
+async function save(db) {
+    const uid = isFirebaseConfigured() ? getCurrentUid() : null;
+    if (uid) {
+        localStorage.setItem(KEY + '-' + uid, JSON.stringify(db));
+        await saveUserDoc(uid, db);
+        return;
+    }
     localStorage.setItem(KEY, JSON.stringify(db));
 }
 function withDays(sub) {
@@ -65,6 +100,7 @@ function withDays(sub) {
 }
 function catchUp(db) {
     const today = todayISO();
+    let changed = false;
     for (const sub of db.subs) {
         if (sub.status !== 'active' || !sub.auto_renew)
             continue;
@@ -73,12 +109,15 @@ function catchUp(db) {
             db.charges.push({ id: db.nextId++, subscription_id: sub.id, paid_on: sub.next_charge_on, amount: sub.amount, currency: sub.currency, status: 'expected' });
             sub.next_charge_on = advance(sub.next_charge_on, sub.period, sub.period_days, sub.anchor_day || null);
             guard += 1;
+            changed = true;
         }
     }
+    return changed;
 }
-function summary(db) {
-    catchUp(db);
-    save(db);
+async function summary(db) {
+    const changed = catchUp(db);
+    if (changed)
+        await save(db);
     const rates = db.settings.rates;
     const subs = [...db.subs].sort((a, b) => a.next_charge_on.localeCompare(b.next_charge_on)).map(withDays);
     const active = subs.filter((s) => s.status === 'active');
@@ -137,7 +176,10 @@ function summary(db) {
             mail: { host: '', port: 465, secure: true, user: '', pass: '', from: '', to: '', enabled: false },
             imap: { host: 'imap.gmail.com', port: 993, user: '', pass: '', mailbox: 'INBOX', enabled: false },
         },
-        meta: { dbPath: 'localStorage (этот браузер)', today: todayISO() },
+        meta: {
+            dbPath: isFirebaseConfigured() && getCurrentUid() ? 'Firebase Firestore (облако)' : 'localStorage (этот браузер)',
+            today: todayISO(),
+        },
     };
 }
 function clean(input, existing = {}) {
@@ -182,7 +224,7 @@ export async function staticRequest(path, init = {}) {
         if (method === 'POST' && !id) {
             const sub = { id: db.nextId++, ...clean(body), created_at: nowISO() };
             db.subs.push(sub);
-            save(db);
+            await save(db);
             return withDays(sub);
         }
         const sub = db.subs.find((s) => s.id === Number(id));
@@ -190,19 +232,19 @@ export async function staticRequest(path, init = {}) {
             throw new Error('Подписка не найдена');
         if (method === 'PATCH') {
             Object.assign(sub, clean(body, sub));
-            save(db);
+            await save(db);
             return withDays(sub);
         }
         if (method === 'DELETE') {
             db.subs = db.subs.filter((s) => s !== sub);
             db.charges = db.charges.filter((c) => c.subscription_id !== sub.id);
-            save(db);
+            await save(db);
             return { ok: true };
         }
         if (action === 'renew') {
             db.charges.push({ id: db.nextId++, subscription_id: sub.id, paid_on: sub.next_charge_on, amount: sub.amount, currency: sub.currency, status: body.status === 'skipped' ? 'skipped' : 'paid' });
             sub.next_charge_on = advance(sub.next_charge_on, sub.period, sub.period_days, sub.anchor_day || null);
-            save(db);
+            await save(db);
             return withDays(sub);
         }
         if (action === 'cancel')
@@ -213,20 +255,20 @@ export async function staticRequest(path, init = {}) {
             sub.status = 'active';
         else
             throw new Error('Неизвестное действие');
-        save(db);
+        await save(db);
         return { ok: true };
     }
     if (head === 'accounts') {
         if (method === 'POST') {
             db.accounts.push({ id: db.nextId++, title: String(body.title || 'Счёт'), kind: body.kind || 'card', provider: body.provider || null, masked: body.masked || null, glyph: body.glyph || null, note: body.note || null, created_at: nowISO() });
-            save(db);
+            await save(db);
             return { ok: true };
         }
         if (method === 'DELETE') {
             db.accounts = db.accounts.filter((a) => a.id !== Number(id));
             db.subs.forEach((s) => { if (s.account_id === Number(id))
                 s.account_id = null; });
-            save(db);
+            await save(db);
             return { ok: true };
         }
     }
@@ -239,12 +281,28 @@ export async function staticRequest(path, init = {}) {
             db.settings.rateMarkup = Number(body.rateMarkup) || 0;
         if (body.ratesAuto !== undefined)
             db.settings.ratesAuto = !!body.ratesAuto;
-        save(db);
+        await save(db);
         return { ok: true };
     }
     if (head === 'rates' && id === 'refresh') {
         await maybeRefreshRates(db, true, body.markup);
         return { ok: true, updated: true, rates: db.settings.rates, updatedOn: db.settings.ratesUpdatedOn, source: db.settings.ratesSource };
+    }
+    if (head === 'backup' && id === 'export') {
+        return db;
+    }
+    if (head === 'backup' && id === 'import') {
+        if (!body || !Array.isArray(body.subs))
+            throw new Error('Неверный формат файла бэкапа');
+        const next = {
+            nextId: Number(body.nextId) || 1000,
+            subs: body.subs,
+            accounts: Array.isArray(body.accounts) ? body.accounts : [],
+            charges: Array.isArray(body.charges) ? body.charges : [],
+            settings: { ...emptyDb().settings, ...(body.settings || {}) },
+        };
+        await save(next);
+        return { ok: true, count: next.subs.length };
     }
     if (head === 'notifications')
         return { ok: true };
