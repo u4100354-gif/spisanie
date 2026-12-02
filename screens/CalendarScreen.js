@@ -3,6 +3,7 @@ import { useMemo, useState } from '../vendor/react-shim.js';
 import { ScreenHead, EmptyState } from '../components/Parts.js';
 import { Icon } from '../components/Icon.js';
 import { MONTHS_GEN, WEEKDAYS, money, plural, parseISO, toISO, whenLabel, diffDays } from '../lib.js';
+import { downloadIcs } from '../ics.js';
 export function CalendarScreen({ state, notify }) {
     const [cursor, setCursor] = useState(() => {
         const [y, m] = state.meta.today.split('-').map(Number);
@@ -53,7 +54,13 @@ export function CalendarScreen({ state, notify }) {
     return (_jsxs(_Fragment, { children: [_jsx(ScreenHead, { title: "\u041A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u044C", sub: `${MONTHS_GEN[cursor.month][0].toUpperCase()}${MONTHS_GEN[cursor.month].slice(1)} ${cursor.year}: ${monthTotal.count} ${plural(monthTotal.count, 'списание', 'списания', 'списаний')} на ${money(monthTotal.value)}.`, actions: _jsxs("div", { className: "inline", children: [_jsx("button", { type: "button", className: "icon-btn", onClick: () => shift(-1), "aria-label": "\u041F\u0440\u0435\u0434\u044B\u0434\u0443\u0449\u0438\u0439 \u043C\u0435\u0441\u044F\u0446", children: "\u2039" }), _jsx("button", { type: "button", className: "btn btn-sm", onClick: () => {
                                 const [y, m] = state.meta.today.split('-').map(Number);
                                 setCursor({ year: y, month: m - 1 });
-                            }, children: "\u0421\u0435\u0433\u043E\u0434\u043D\u044F" }), _jsx("button", { type: "button", className: "icon-btn", onClick: () => shift(1), "aria-label": "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0439 \u043C\u0435\u0441\u044F\u0446", children: "\u203A" })] }) }), _jsxs("div", { className: "cal", role: "grid", "aria-label": `Списания на ${MONTHS_GEN[cursor.month]} ${cursor.year}`, children: [WEEKDAYS.map((day) => (_jsx("div", { className: "cal-week", role: "columnheader", children: day }, day))), cells.map((cell) => {
+                            }, children: "\u0421\u0435\u0433\u043E\u0434\u043D\u044F" }), _jsx("button", { type: "button", className: "icon-btn", onClick: () => shift(1), "aria-label": "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0439 \u043C\u0435\u0441\u044F\u0446", children: "\u203A" }), _jsxs("button", { type: "button", className: "btn btn-primary btn-sm", onClick: () => {
+                                const count = downloadIcs(state.subs, state.settings.defaultRemindDays);
+                                if (count > 0)
+                                    notify(`Экспортировано событий: ${count}. Откройте файл, чтобы добавить в календарь.`);
+                                else
+                                    notify('Нет активных подписок для экспорта', 'bad');
+                            }, children: [_jsx(Icon, { name: "download", size: 13 }), "\u0412 \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u044C (.ics)"] })] }) }), _jsxs("div", { className: "cal", role: "grid", "aria-label": `Списания на ${MONTHS_GEN[cursor.month]} ${cursor.year}`, children: [WEEKDAYS.map((day) => (_jsx("div", { className: "cal-week", role: "columnheader", children: day }, day))), cells.map((cell) => {
                         const items = byDay.get(cell.iso) || [];
                         const days = diffDays(state.meta.today, cell.iso);
                         return (_jsxs("div", { className: "cal-cell", "data-today": cell.iso === state.meta.today, "data-muted": !cell.inMonth, role: "gridcell", children: [_jsx("span", { className: "cal-date", children: Number(cell.iso.slice(8, 10)) }), items.slice(0, 3).map((sub) => (_jsxs("button", { type: "button", className: "cal-item", onClick: () => notify(`${sub.title} — ${money(sub.amount, sub.currency)}, ${whenLabel(days)}`), title: `${sub.title} — ${money(sub.amount, sub.currency)}`, children: [_jsx("span", { children: sub.title }), _jsx("span", { children: Math.round(sub.amount) })] }, sub.id))), items.length > 3 ? _jsxs("span", { className: "cal-more", children: ["\u0435\u0449\u0451 ", items.length - 3] }) : null] }, cell.iso));

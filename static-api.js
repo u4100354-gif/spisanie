@@ -167,6 +167,7 @@ async function summary(db) {
         accounts: db.accounts,
         settings: {
             defaultRemindDays: db.settings.defaultRemindDays,
+            monthlyBudget: Number(db.settings.monthlyBudget) || 0,
             rates,
             rateMarkup: db.settings.rateMarkup ?? 3,
             ratesAuto: db.settings.ratesAuto !== false,
@@ -275,6 +276,8 @@ export async function staticRequest(path, init = {}) {
     if (head === 'settings') {
         if (body.defaultRemindDays !== undefined)
             db.settings.defaultRemindDays = Number(body.defaultRemindDays) || 3;
+        if (body.monthlyBudget !== undefined)
+            db.settings.monthlyBudget = Math.max(0, Number(body.monthlyBudget) || 0);
         if (body.rates)
             db.settings.rates = { ...db.settings.rates, ...body.rates };
         if (body.rateMarkup !== undefined)

@@ -26,6 +26,13 @@ const MOBILE_TABS = [
     { id: 'money', title: 'Траты', icon: 'chart' },
     { id: 'settings', title: 'Настройки', icon: 'sliders' },
 ];
+export function applyTheme(pref) {
+    const dark = pref === 'dark' || (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta)
+        meta.setAttribute('content', dark ? '#1f1b17' : '#f5f0e6');
+}
 export default function App() {
     const isStatic = !!globalThis.__STATIC__;
     const useAuth = isStatic && isFirebaseConfigured();
@@ -35,6 +42,17 @@ export default function App() {
     const [state, setState] = useState(null);
     const [error, setError] = useState(null);
     const [toast, setToast] = useState(null);
+    useEffect(() => {
+        const read = () => localStorage.getItem('spisanie-theme') || 'system';
+        applyTheme(read());
+        const mq = window.matchMedia('(prefers-color-scheme: dark)');
+        const onChange = () => {
+            if (read() === 'system')
+                applyTheme('system');
+        };
+        mq.addEventListener('change', onChange);
+        return () => mq.removeEventListener('change', onChange);
+    }, []);
     useEffect(() => {
         if (!useAuth)
             return;

@@ -76,6 +76,29 @@
   --slow: 380ms;
 }
 
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --paper: oklch(0.18 0.012 65);
+  --paper-2: oklch(0.22 0.014 65);
+  --paper-3: oklch(0.26 0.016 65);
+  --paper-4: oklch(0.34 0.018 65);
+
+  --line: oklch(0.38 0.016 65);
+  --line-soft: oklch(0.29 0.014 65);
+
+  --ink: oklch(0.93 0.015 85);
+  --ink-2: oklch(0.79 0.015 85);
+  --ink-3: oklch(0.65 0.014 82);
+
+  --amber: oklch(0.66 0.19 35);
+  --amber-dim: oklch(0.54 0.14 38);
+  --amber-ink: oklch(0.14 0.02 45);
+
+  --signal: oklch(0.68 0.18 28);
+  --calm: oklch(0.72 0.1 170);
+}
+
 /* ===== Основа ===== */
 *,
 *::before,
@@ -1880,6 +1903,162 @@ textarea.input {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ===== Пресеты сервисов ===== */
+.preset-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.preset-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.preset-head label {
+  font-size: var(--text-small);
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.preset-search {
+  max-width: 13rem;
+  height: 2rem;
+  font-size: var(--text-small);
+}
+
+.preset-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  max-height: 9rem;
+  overflow-y: auto;
+}
+
+.preset-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper-2);
+  color: var(--ink);
+  font-size: var(--text-micro);
+  cursor: pointer;
+  transition: background-color var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+
+.preset-chip small {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.preset-chip:hover {
+  border-color: var(--ink);
+  background: var(--paper-3);
+}
+
+.preset-chip[data-active='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.preset-chip[data-active='true'] small {
+  color: var(--paper-4);
+}
+
+.preset-regions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.preset-regions .btn[data-active='true'] {
+  background: var(--amber);
+  border-color: var(--amber);
+  color: var(--amber-ink);
+}
+
+/* ===== Бюджет, налог в строке, быстрые действия ===== */
+.budget-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+  max-width: 28rem;
+}
+
+.budget-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-micro);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-box[data-over='true'] .budget-head span:last-child {
+  color: var(--signal);
+  font-weight: 600;
+}
+
+.budget-track {
+  height: 0.375rem;
+  background: var(--paper-3);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.budget-fill {
+  display: block;
+  height: 100%;
+  background: var(--amber);
+  border-radius: var(--radius);
+}
+
+.budget-box[data-over='true'] .budget-fill {
+  background: var(--signal);
+}
+
+.row-tax {
+  font-size: var(--text-micro);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.row-wrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.row-quick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2) var(--space-3) 5.25rem;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.row-wrap:has(.row-quick) .row {
+  border-bottom: 0;
+  padding-bottom: var(--space-2);
+}
+
+@media (max-width: 720px) {
+  .row-quick {
+    padding-left: 4rem;
+  }
 }
 </style>
   </head>

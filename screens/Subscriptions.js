@@ -8,6 +8,7 @@ const FILTERS = [
     { id: 'all', label: 'Все' },
     { id: 'active', label: 'Активные' },
     { id: 'trial', label: 'Пробные' },
+    { id: 'fx', label: 'В валюте $' },
     { id: 'paused', label: 'На паузе' },
     { id: 'cancelled', label: 'Отменённые' },
 ];
@@ -23,6 +24,8 @@ export function Subscriptions({ state, actions, notify, }) {
             if (filter === 'trial' && !sub.trial)
                 return false;
             if (filter === 'active' && sub.status !== 'active')
+                return false;
+            if (filter === 'fx' && sub.currency === 'RUB')
                 return false;
             if (filter === 'paused' && sub.status !== 'paused')
                 return false;
