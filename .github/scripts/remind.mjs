@@ -157,7 +157,7 @@ async function main() {
   const active = subs.filter((s) => s.status === 'active');
   const due = active
     .map((s) => ({ ...s, daysLeft: diffDays(today, s.next_charge_on) }))
-    .filter((s) => s.daysLeft <= (s.remind_days ?? defaultRemind))
+    .filter((s) => s.daysLeft <= (s.remind_days || defaultRemind))
     .sort((a, b) => a.daysLeft - b.daysLeft);
 
   if (!due.length && !FORCE_SEND) {
