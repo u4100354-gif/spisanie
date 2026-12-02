@@ -1,0 +1,252 @@
+// @ts-nocheck
+// Статичная версия для GitHub Pages: тот же API, но данные живут в localStorage браузера.
+import { advance, convert, diffDays, money, monthlyEquivalent, todayISO, PERIODS } from './domain.js';
+const KEY = 'spisanie-static-v1';
+const nowISO = () => new Date().toISOString();
+const round2 = (n) => Math.round(n * 100) / 100;
+async function fetchLiveRatesBrowser(markupPercent = 0) {
+    const mult = 1 + (Number(markupPercent) || 0) / 100;
+    let usdRub = null;
+    let eurRub = null;
+    let source = '';
+    try {
+        const r = await fetch('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usdt.json');
+        if (r.ok) {
+            const d = await r.json();
+            if (d?.usdt?.rub && d?.usdt?.eur) {
+                usdRub = Number(d.usdt.rub);
+                eurRub = Number(d.usdt.rub) / Number(d.usdt.eur);
+                source = 'USDT/RUB (currency-api)';
+            }
+        }
+    }
+    catch { }
+    if (!usdRub || !eurRub) {
+        const r = await fetch('https://open.er-api.com/v6/latest/USD');
+        if (!r.ok)
+            throw new Error('Не удалось получить курсы валют');
+        const d = await r.json();
+        usdRub = Number(d.rates.RUB);
+        eurRub = Number(d.rates.RUB) / Number(d.rates.EUR);
+        source = 'USD/RUB (open.er-api)';
+    }
+    return {
+        rates: { RUB: 1, USD: round2(usdRub * mult), EUR: round2(eurRub * mult) },
+        source: Number(markupPercent) ? `${source} +${Number(markupPercent)}%` : source,
+    };
+}
+async function maybeRefreshRates(db, force = false, customMarkup) {
+    const today = todayISO();
+    if (!force && (db.settings.ratesAuto === false || db.settings.ratesUpdatedOn === today))
+        return false;
+    const markup = customMarkup !== undefined ? Number(customMarkup) || 0 : Number(db.settings.rateMarkup ?? 3);
+    const res = await fetchLiveRatesBrowser(markup);
+    db.settings.rates = { ...db.settings.rates, ...res.rates };
+    db.settings.rateMarkup = markup;
+    db.settings.ratesUpdatedOn = today;
+    db.settings.ratesSource = res.source;
+    save(db);
+    return true;
+}
+async function load() {
+    const raw = localStorage.getItem(KEY);
+    if (raw)
+        return JSON.parse(raw);
+    const res = await fetch('./seed.json');
+    const seed = await res.json();
+    save(seed);
+    return seed;
+}
+function save(db) {
+    localStorage.setItem(KEY, JSON.stringify(db));
+}
+function withDays(sub) {
+    return { ...sub, daysLeft: diffDays(todayISO(), sub.next_charge_on) };
+}
+function catchUp(db) {
+    const today = todayISO();
+    for (const sub of db.subs) {
+        if (sub.status !== 'active' || !sub.auto_renew)
+            continue;
+        let guard = 0;
+        while (diffDays(sub.next_charge_on, today) > 0 && guard < 36) {
+            db.charges.push({ id: db.nextId++, subscription_id: sub.id, paid_on: sub.next_charge_on, amount: sub.amount, currency: sub.currency, status: 'expected' });
+            sub.next_charge_on = advance(sub.next_charge_on, sub.period, sub.period_days, sub.anchor_day || null);
+            guard += 1;
+        }
+    }
+}
+function summary(db) {
+    catchUp(db);
+    save(db);
+    const rates = db.settings.rates;
+    const subs = [...db.subs].sort((a, b) => a.next_charge_on.localeCompare(b.next_charge_on)).map(withDays);
+    const active = subs.filter((s) => s.status === 'active');
+    const monthly = active.reduce((sum, s) => sum + convert(monthlyEquivalent(s.amount, s.period, s.period_days), s.currency, rates), 0);
+    const taxOf = (s) => (s.charged && s.charged > s.amount ? s.charged - s.amount : 0);
+    const taxMonthly = active.reduce((sum, s) => sum + convert(monthlyEquivalent(taxOf(s), s.period, s.period_days), s.currency, rates), 0);
+    const byId = new Map(db.subs.map((s) => [s.id, s]));
+    const charges = db.charges
+        .filter((c) => byId.has(c.subscription_id))
+        .sort((a, b) => b.paid_on.localeCompare(a.paid_on))
+        .slice(0, 400)
+        .map((c) => {
+        const s = byId.get(c.subscription_id);
+        return { ...c, title: s.title, category: s.category, glyph: s.glyph, amountLabel: money(c.amount, c.currency) };
+    });
+    const byMonth = new Map();
+    for (const c of charges) {
+        if (c.status === 'skipped')
+            continue;
+        const key = c.paid_on.slice(0, 7);
+        byMonth.set(key, (byMonth.get(key) || 0) + convert(c.amount, c.currency, rates));
+    }
+    const byCategory = new Map();
+    for (const s of active) {
+        byCategory.set(s.category, (byCategory.get(s.category) || 0) + convert(monthlyEquivalent(s.amount, s.period, s.period_days), s.currency, rates));
+    }
+    return {
+        subs,
+        stats: {
+            monthly,
+            yearly: monthly * 12,
+            taxMonthly,
+            taxYearly: taxMonthly * 12,
+            taxMonthlyLabel: money(taxMonthly),
+            taxYearlyLabel: money(taxMonthly * 12),
+            activeCount: active.length,
+            trialCount: active.filter((s) => s.trial).length,
+            nextDays: active.length ? Math.min(...active.map((s) => s.daysLeft)) : null,
+            monthlyLabel: money(monthly),
+            yearlyLabel: money(monthly * 12),
+            unread: 0,
+            byMonth: [...byMonth.entries()].sort().map(([month, amount]) => ({ month, amount })),
+            byCategory: [...byCategory.entries()].map(([category, amount]) => ({ category, amount })).sort((a, b) => b.amount - a.amount),
+        },
+        charges,
+        notifications: [],
+        accounts: db.accounts,
+        settings: {
+            defaultRemindDays: db.settings.defaultRemindDays,
+            rates,
+            rateMarkup: db.settings.rateMarkup ?? 3,
+            ratesAuto: db.settings.ratesAuto !== false,
+            ratesUpdatedOn: db.settings.ratesUpdatedOn || '',
+            ratesSource: db.settings.ratesSource || '',
+            telegram: { token: '', chatId: '', enabled: false },
+            mail: { host: '', port: 465, secure: true, user: '', pass: '', from: '', to: '', enabled: false },
+            imap: { host: 'imap.gmail.com', port: 993, user: '', pass: '', mailbox: 'INBOX', enabled: false },
+        },
+        meta: { dbPath: 'localStorage (этот браузер)', today: todayISO() },
+    };
+}
+function clean(input, existing = {}) {
+    const amount = Number(input.amount ?? existing.amount ?? 0);
+    const period = input.period ?? existing.period ?? 'monthly';
+    const next = input.next_charge_on ?? existing.next_charge_on ?? todayISO();
+    return {
+        title: String(input.title ?? existing.title ?? 'Без названия').trim().slice(0, 80),
+        vendor: String(input.vendor ?? existing.vendor ?? '').slice(0, 80) || null,
+        account_id: input.account_id === undefined ? existing.account_id ?? null : input.account_id || null,
+        category: String(input.category ?? existing.category ?? 'other'),
+        amount: Number.isFinite(amount) ? Math.max(0, Math.round(amount * 100) / 100) : 0,
+        currency: String(input.currency ?? existing.currency ?? 'RUB').toUpperCase(),
+        period: PERIODS[period] ? period : 'monthly',
+        period_days: input.period_days === undefined ? existing.period_days ?? null : Number(input.period_days) || null,
+        started_on: input.started_on ?? existing.started_on ?? null,
+        next_charge_on: /^\d{4}-\d{2}-\d{2}$/.test(next) ? next : todayISO(),
+        trial: input.trial === undefined ? !!existing.trial : !!input.trial,
+        auto_renew: input.auto_renew === undefined ? existing.auto_renew ?? true : !!input.auto_renew,
+        remind_days: input.remind_days === undefined ? existing.remind_days ?? null : Number(input.remind_days),
+        status: ['active', 'paused', 'cancelled'].includes(input.status) ? input.status : existing.status || 'active',
+        cancel_url: String(input.cancel_url ?? existing.cancel_url ?? '') || null,
+        note: String(input.note ?? existing.note ?? '').slice(0, 400) || null,
+        glyph: String(input.glyph ?? existing.glyph ?? '').slice(0, 3) || null,
+        accent: String(input.accent ?? existing.accent ?? '').slice(0, 20) || null,
+        anchor_day: existing.anchor_day ?? Number(String(next).slice(8, 10)),
+        charged: input.charged === undefined ? existing.charged ?? null : (Number(input.charged) > 0 ? Math.round(Number(input.charged) * 100) / 100 : null),
+        updated_at: nowISO(),
+    };
+}
+const LOCAL_ONLY = 'Это работает только в локальной версии с сервером (почта, Telegram, импорт). Здесь данные хранятся в браузере.';
+export async function staticRequest(path, init = {}) {
+    const method = (init.method || 'GET').toUpperCase();
+    const body = init.body ? JSON.parse(init.body) : {};
+    const [, head, id, action] = path.split('?')[0].split('/');
+    const db = await load();
+    if (head === 'state') {
+        await maybeRefreshRates(db, false).catch(() => { });
+        return summary(db);
+    }
+    if (head === 'subscriptions') {
+        if (method === 'POST' && !id) {
+            const sub = { id: db.nextId++, ...clean(body), created_at: nowISO() };
+            db.subs.push(sub);
+            save(db);
+            return withDays(sub);
+        }
+        const sub = db.subs.find((s) => s.id === Number(id));
+        if (!sub)
+            throw new Error('Подписка не найдена');
+        if (method === 'PATCH') {
+            Object.assign(sub, clean(body, sub));
+            save(db);
+            return withDays(sub);
+        }
+        if (method === 'DELETE') {
+            db.subs = db.subs.filter((s) => s !== sub);
+            db.charges = db.charges.filter((c) => c.subscription_id !== sub.id);
+            save(db);
+            return { ok: true };
+        }
+        if (action === 'renew') {
+            db.charges.push({ id: db.nextId++, subscription_id: sub.id, paid_on: sub.next_charge_on, amount: sub.amount, currency: sub.currency, status: body.status === 'skipped' ? 'skipped' : 'paid' });
+            sub.next_charge_on = advance(sub.next_charge_on, sub.period, sub.period_days, sub.anchor_day || null);
+            save(db);
+            return withDays(sub);
+        }
+        if (action === 'cancel')
+            sub.status = 'cancelled';
+        else if (action === 'pause')
+            sub.status = 'paused';
+        else if (action === 'resume')
+            sub.status = 'active';
+        else
+            throw new Error('Неизвестное действие');
+        save(db);
+        return { ok: true };
+    }
+    if (head === 'accounts') {
+        if (method === 'POST') {
+            db.accounts.push({ id: db.nextId++, title: String(body.title || 'Счёт'), kind: body.kind || 'card', provider: body.provider || null, masked: body.masked || null, glyph: body.glyph || null, note: body.note || null, created_at: nowISO() });
+            save(db);
+            return { ok: true };
+        }
+        if (method === 'DELETE') {
+            db.accounts = db.accounts.filter((a) => a.id !== Number(id));
+            db.subs.forEach((s) => { if (s.account_id === Number(id))
+                s.account_id = null; });
+            save(db);
+            return { ok: true };
+        }
+    }
+    if (head === 'settings') {
+        if (body.defaultRemindDays !== undefined)
+            db.settings.defaultRemindDays = Number(body.defaultRemindDays) || 3;
+        if (body.rates)
+            db.settings.rates = { ...db.settings.rates, ...body.rates };
+        if (body.rateMarkup !== undefined)
+            db.settings.rateMarkup = Number(body.rateMarkup) || 0;
+        if (body.ratesAuto !== undefined)
+            db.settings.ratesAuto = !!body.ratesAuto;
+        save(db);
+        return { ok: true };
+    }
+    if (head === 'rates' && id === 'refresh') {
+        await maybeRefreshRates(db, true, body.markup);
+        return { ok: true, updated: true, rates: db.settings.rates, updatedOn: db.settings.ratesUpdatedOn, source: db.settings.ratesSource };
+    }
+    if (head === 'notifications')
+        return { ok: true };
+    throw new Error(LOCAL_ONLY);
+}
