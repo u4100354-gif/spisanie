@@ -1,9 +1,10 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "../vendor/react-jsx-runtime.js";
-import { useState } from '../vendor/react-shim.js';
+import { useRef, useState } from '../vendor/react-shim.js';
 import { ScreenHead, EmptyState } from '../components/Parts.js';
 import { Icon } from '../components/Icon.js';
 import { api } from '../api.js';
-import { convert, money, monthlyEquivalent, plural } from '../lib.js';
+import { convert, money, money2, monthlyEquivalent, plural } from '../lib.js';
+import { decodeStatementFile, parseStatementText } from '../bank-parser.js';
 const KINDS = [
     { value: 'card', label: 'Банковская карта' },
     { value: 'wallet', label: 'Кошелёк' },
@@ -54,24 +55,112 @@ export function AccountsScreen({ state, reload, notify, }) {
                                             await reload();
                                             notify('Счёт удалён');
                                         }, children: _jsx(Icon, { name: "trash", size: 14 }) })] }), _jsxs("div", { children: [_jsx("h2", { className: "account-title", children: account.title }), account.masked ? _jsx("p", { className: "account-mask", children: account.masked }) : null] }), _jsxs("div", { className: "account-foot", children: [_jsxs("span", { children: [count, " ", plural(count, 'подписка', 'подписки', 'подписок')] }), _jsxs("span", { className: "num", children: [money(sum), " / \u043C\u0435\u0441"] })] })] }, account.id));
-                }) })) : (_jsx(EmptyState, { title: "\u041F\u043E\u043A\u0430 \u043D\u0438 \u043E\u0434\u043D\u043E\u0433\u043E \u0441\u0447\u0451\u0442\u0430", text: "\u0414\u043E\u0431\u0430\u0432\u044C\u0442\u0435 \u043A\u0430\u0440\u0442\u0443 \u0438\u043B\u0438 \u0430\u043A\u043A\u0430\u0443\u043D\u0442 \u043C\u0430\u0433\u0430\u0437\u0438\u043D\u0430 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0439. \u041F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0435 \u0445\u0440\u0430\u043D\u0438\u0442 \u0442\u043E\u043B\u044C\u043A\u043E \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0438 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0435 \u0446\u0438\u0444\u0440\u044B \u2014 \u0440\u0435\u043A\u0432\u0438\u0437\u0438\u0442\u044B \u0435\u043C\u0443 \u043D\u0435 \u043D\u0443\u0436\u043D\u044B.", action: _jsx("button", { type: "button", className: "btn btn-sm", onClick: () => setAdding(true), children: "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0441\u0447\u0451\u0442" }) })), _jsxs("section", { "aria-labelledby": "bank-import", children: [_jsxs("div", { className: "panel-head", children: [_jsx("h2", { className: "panel-title", id: "bank-import", children: "\u0418\u043C\u043F\u043E\u0440\u0442 \u0438\u0437 \u0432\u044B\u043F\u0438\u0441\u043A\u0438" }), _jsx("span", { className: "micro muted", children: "CSV" })] }), _jsx("p", { className: "small muted", style: { maxWidth: '62ch', marginBottom: '0.75rem' }, children: "\u0412\u044B\u0433\u0440\u0443\u0437\u0438\u0442\u0435 \u043E\u043F\u0435\u0440\u0430\u0446\u0438\u0438 \u0438\u0437 \u0431\u0430\u043D\u043A\u0430 \u0432 CSV \u0438 \u0432\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u0441\u044E\u0434\u0430 \u043F\u0435\u0440\u0432\u044B\u0435 \u0441\u0442\u0440\u043E\u043A\u0438 \u0441 \u0448\u0430\u043F\u043A\u043E\u0439. \u041F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0435 \u043F\u043E\u0439\u043C\u0451\u0442 \u043A\u043E\u043B\u043E\u043D\u043A\u0438 \u00AB\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435\u00BB, \u00AB\u0421\u0443\u043C\u043C\u0430\u00BB, \u00AB\u0412\u0430\u043B\u044E\u0442\u0430\u00BB, \u00AB\u0414\u0430\u0442\u0430\u00BB, \u00AB\u041F\u0435\u0440\u0438\u043E\u0434\u00BB, \u00AB\u041A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u00BB \u0438 \u0437\u0430\u0432\u0435\u0434\u0451\u0442 \u043F\u043E\u0434\u043F\u0438\u0441\u043A\u0438 \u0441\u0440\u0430\u0437\u0443." }), _jsx(CsvImport, { reload: reload, notify: notify })] })] }));
+                }) })) : (_jsx(EmptyState, { title: "\u041F\u043E\u043A\u0430 \u043D\u0438 \u043E\u0434\u043D\u043E\u0433\u043E \u0441\u0447\u0451\u0442\u0430", text: "\u0414\u043E\u0431\u0430\u0432\u044C\u0442\u0435 \u043A\u0430\u0440\u0442\u0443 \u0438\u043B\u0438 \u0430\u043A\u043A\u0430\u0443\u043D\u0442 \u043C\u0430\u0433\u0430\u0437\u0438\u043D\u0430 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0439. \u041F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0435 \u0445\u0440\u0430\u043D\u0438\u0442 \u0442\u043E\u043B\u044C\u043A\u043E \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0438 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0435 \u0446\u0438\u0444\u0440\u044B \u2014 \u0440\u0435\u043A\u0432\u0438\u0437\u0438\u0442\u044B \u0435\u043C\u0443 \u043D\u0435 \u043D\u0443\u0436\u043D\u044B.", action: _jsx("button", { type: "button", className: "btn btn-sm", onClick: () => setAdding(true), children: "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0441\u0447\u0451\u0442" }) })), _jsxs("section", { "aria-labelledby": "bank-import", children: [_jsxs("div", { className: "panel-head", children: [_jsx("h2", { className: "panel-title", id: "bank-import", children: "\u0418\u043C\u043F\u043E\u0440\u0442 \u0438\u0437 \u0431\u0430\u043D\u043A\u0430 \u0438 Antarctic Wallet" }), _jsx("span", { className: "micro muted", children: "\u0422-\u0411\u0430\u043D\u043A \u00B7 \u0421\u0431\u0435\u0440 \u00B7 \u0412\u0422\u0411 \u00B7 \u0410\u043B\u044C\u0444\u0430 \u00B7 Antarctic" })] }), _jsx("p", { className: "small muted", style: { maxWidth: '64ch', marginBottom: '0.75rem' }, children: "\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u0435 CSV-\u0432\u044B\u043F\u0438\u0441\u043A\u0443 \u0438\u0437 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u044F \u0431\u0430\u043D\u043A\u0430 (UTF-8 \u0438\u043B\u0438 Windows-1251) \u0438\u043B\u0438 \u0432\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u0441\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0435 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u044F Antarctic Wallet \u2014 \u043F\u0430\u0440\u0441\u0435\u0440 \u043D\u0430\u0439\u0434\u0451\u0442 \u043F\u043E\u0434\u043F\u0438\u0441\u043A\u0438, \u043F\u043E\u0432\u0442\u043E\u0440\u044F\u044E\u0449\u0438\u0435\u0441\u044F \u0441\u043F\u0438\u0441\u0430\u043D\u0438\u044F \u0438 \u043A\u043E\u043C\u0438\u0441\u0441\u0438\u0438." }), _jsx(SmartImport, { subs: state.subs, reload: reload, notify: notify })] })] }));
 }
-function CsvImport({ reload, notify }) {
-    const [csv, setCsv] = useState('');
+function SmartImport({ subs, reload, notify, }) {
+    const [raw, setRaw] = useState('');
+    const [hits, setHits] = useState(null);
+    const [picked, setPicked] = useState(new Set());
     const [busy, setBusy] = useState(false);
-    return (_jsxs("div", { className: "stack-tight", children: [_jsx("label", { htmlFor: "csv", className: "visually-hidden", children: "\u0421\u043E\u0434\u0435\u0440\u0436\u0438\u043C\u043E\u0435 CSV" }), _jsx("textarea", { id: "csv", className: "input", style: { minHeight: '7rem', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-micro)' }, value: csv, onChange: (event) => setCsv(event.target.value), placeholder: 'Название;Сумма;Валюта;Дата;Период;Категория\nНазвание;399;RUB;2026-12-14;monthly;music' }), _jsxs("div", { className: "inline", children: [_jsx("button", { type: "button", className: "btn btn-sm btn-primary", disabled: busy || !csv.trim(), onClick: async () => {
-                            setBusy(true);
+    const [status, setStatus] = useState(null);
+    const fileRef = useRef(null);
+    function analyze(text) {
+        const found = parseStatementText(text, subs);
+        setHits(found);
+        setPicked(new Set(found.map((h) => h.key)));
+        if (!found.length) {
+            setStatus({
+                text: 'Подписок и повторяющихся списаний не найдено. Проверьте, что в выписке есть шапка с колонками «Дата», «Сумма», «Описание» или уведомления Antarctic Wallet.',
+                tone: 'bad',
+            });
+        }
+        else {
+            setStatus({
+                text: `Найдено записей: ${found.length}. Отметьте нужные и нажмите «Применить».`,
+                tone: 'good',
+            });
+        }
+    }
+    async function applyPicked() {
+        if (!hits)
+            return;
+        const selected = hits.filter((h) => picked.has(h.key));
+        if (!selected.length)
+            return;
+        setBusy(true);
+        let added = 0;
+        let updated = 0;
+        try {
+            for (const h of selected) {
+                if (h.matchedSubId && h.source === 'antarctic' && h.charged) {
+                    await api.updateSubscription(h.matchedSubId, { charged: h.charged });
+                    updated += 1;
+                }
+                else if (h.matchedSubId) {
+                    await api.updateSubscription(h.matchedSubId, {
+                        amount: h.amount,
+                        next_charge_on: h.nextCharge,
+                    });
+                    updated += 1;
+                }
+                else {
+                    await api.createSubscription({
+                        title: h.title,
+                        vendor: h.vendor,
+                        category: h.category,
+                        amount: h.amount,
+                        charged: h.charged,
+                        currency: h.currency,
+                        period: 'monthly',
+                        next_charge_on: h.nextCharge,
+                        auto_renew: true,
+                    });
+                    added += 1;
+                }
+            }
+            await reload();
+            const parts = [];
+            if (added)
+                parts.push(`добавлено: ${added}`);
+            if (updated)
+                parts.push(`обновлено: ${updated}`);
+            const msg = `Готово (${parts.join(', ')}). Синхронизировано.`;
+            setStatus({ text: msg, tone: 'good' });
+            setHits(null);
+            setRaw('');
+            notify(msg);
+        }
+        catch (err) {
+            const msg = err instanceof Error ? err.message : 'Не удалось применить импорт';
+            setStatus({ text: msg, tone: 'bad' });
+            notify(msg, 'bad');
+        }
+        finally {
+            setBusy(false);
+        }
+    }
+    return (_jsxs("div", { className: "stack", children: [_jsxs("div", { className: "inline", children: [_jsxs("button", { type: "button", className: "btn btn-sm", onClick: () => fileRef.current?.click(), children: [_jsx(Icon, { name: "upload", size: 13 }), "\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C CSV-\u0432\u044B\u043F\u0438\u0441\u043A\u0443 \u0431\u0430\u043D\u043A\u0430"] }), _jsx("input", { ref: fileRef, type: "file", className: "visually-hidden", onChange: async (e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (!file)
+                                return;
                             try {
-                                const result = await api.importCsv(csv);
-                                await reload();
-                                setCsv('');
-                                notify(`Добавлено ${result.added} ${plural(result.added, 'подписка', 'подписки', 'подписок')}`);
+                                const decoded = await decodeStatementFile(file);
+                                setRaw(decoded);
+                                analyze(decoded);
                             }
                             catch (err) {
-                                notify(err instanceof Error ? err.message : 'Импорт не удался', 'bad');
+                                setStatus({ text: err instanceof Error ? err.message : 'Не удалось прочитать файл', tone: 'bad' });
                             }
-                            finally {
-                                setBusy(false);
-                            }
-                        }, children: busy ? 'Разбираю…' : 'Импортировать' }), _jsxs("a", { className: "btn btn-sm", href: "/api/export", children: [_jsx(Icon, { name: "download", size: 13 }), "\u0421\u043A\u0430\u0447\u0430\u0442\u044C \u0442\u0435\u043A\u0443\u0449\u0438\u0439 \u0440\u0435\u0435\u0441\u0442\u0440"] })] })] }));
+                        } })] }), _jsx("label", { htmlFor: "csv", className: "visually-hidden", children: "\u0422\u0435\u043A\u0441\u0442 \u0432\u044B\u043F\u0438\u0441\u043A\u0438 \u0438\u043B\u0438 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0439" }), _jsx("textarea", { id: "csv", className: "input", style: { minHeight: '7rem', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-micro)' }, value: raw, onChange: (event) => setRaw(event.target.value), placeholder: 'Вставьте сюда CSV из Т-Банка / Сбера / ВТБ / Альфы\nили скопированные сообщения Antarctic Wallet:\n[02.12.2026 12:24] Antarctic Wallet: ✅ Payment completed\n- Amount: 10.26 USD' }), _jsxs("div", { className: "inline", children: [_jsx("button", { type: "button", className: "btn btn-sm btn-primary", disabled: busy || !raw.trim(), onClick: () => analyze(raw), children: "\u0420\u0430\u0437\u043E\u0431\u0440\u0430\u0442\u044C \u043E\u043F\u0435\u0440\u0430\u0446\u0438\u0438" }), hits && hits.length > 0 ? (_jsx("button", { type: "button", className: "btn btn-sm", disabled: busy || picked.size === 0, onClick: applyPicked, children: busy ? 'Сохраняю…' : `Применить выбранное (${picked.size})` })) : null] }), status ? (_jsx("p", { className: "hint", "data-tone": status.tone, role: "status", children: status.text })) : null, hits && hits.length > 0 ? (_jsx("div", { className: "stack-tight", children: hits.map((h) => {
+                    const on = picked.has(h.key);
+                    return (_jsxs("button", { type: "button", className: "sim-row", "data-off": !on, "aria-pressed": on, onClick: () => setPicked((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(h.key))
+                                next.delete(h.key);
+                            else
+                                next.add(h.key);
+                            return next;
+                        }), children: [_jsx("span", { className: "sim-box", "aria-hidden": "true", children: _jsx(Icon, { name: "check", size: 10 }) }), _jsxs("span", { className: "sim-name", children: [h.title, _jsx("span", { className: "micro muted", style: { display: 'block' }, children: h.reason })] }), _jsx("span", { className: "sim-year", children: h.charged ? money2(h.charged, h.currency) : money(h.amount, h.currency) })] }, h.key));
+                }) })) : null] }));
 }

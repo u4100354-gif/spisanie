@@ -24,7 +24,8 @@ const MOBILE_TABS = [
     { id: 'subs', title: 'Подписки', icon: 'list' },
     { id: 'calendar', title: 'Календарь', icon: 'calendar' },
     { id: 'money', title: 'Траты', icon: 'chart' },
-    { id: 'settings', title: 'Настройки', icon: 'sliders' },
+    { id: 'accounts', title: 'Счета', icon: 'card' },
+    { id: 'settings', title: 'Опции', icon: 'sliders' },
 ];
 export function applyTheme(pref) {
     const dark = pref === 'dark' || (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
