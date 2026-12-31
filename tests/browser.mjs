@@ -88,7 +88,14 @@ try {
       localStorage.setItem('spisanie-static-v1', JSON.stringify(fixture));
     }, db);
     await page.goto(base);
-    const nav = (name) => page.locator('nav button:visible').filter({ hasText: name }).first().click();
+    const nav = async (name) => {
+      if (name === 'Счета' || name === 'Настройки') {
+        await page.getByRole('button', { name: 'Профиль' }).click();
+        await page.locator('.popover').getByText(name, { exact: true }).click();
+      } else {
+        await page.getByRole('navigation').getByRole('button', { name, exact: true }).click();
+      }
+    };
     const fits = async () =>
       assert.ok(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
@@ -107,9 +114,32 @@ try {
       await rows.first().waitFor();
       assert.equal(await rows.count(), 4);
       assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
-      assert.equal(await page.locator('nav button').count(), 6);
-      const dock = await page.locator('.tabbar').boundingBox();
-      assert.ok(dock.x > 0 && dock.y + dock.height < page.viewportSize().height, 'floating Dock');
+      const navigation = page.getByRole('navigation');
+      assert.deepEqual(await navigation.getByRole('button').allTextContents(), [
+        'Подписки',
+        'Сегодня',
+        'Календарь',
+        'Траты',
+      ]);
+      const box = await navigation.boundingBox();
+      const position = await navigation.evaluate((el) => getComputedStyle(el).position);
+      if (width < 600) {
+        assert.equal(position, 'fixed');
+        assert.ok(
+          box.x > 0 &&
+            box.y + box.height < page.viewportSize().height &&
+            box.y > page.viewportSize().height - 110,
+          'floating Dock',
+        );
+        assert.ok(await navigation.locator('.lens').isVisible());
+      } else {
+        assert.notEqual(position, 'fixed');
+        assert.ok(box.y < 90 && (await navigation.locator('.lens').isHidden()), 'desktop header links');
+      }
+      const color = () =>
+        page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pigment').trim());
+      const initialColor = await color();
+      assert.equal(initialColor, '#a01d43');
       await fits();
       await page.getByLabel('Поиск по подпискам').fill('dElTa');
       assert.equal(await rows.count(), 1);
@@ -145,8 +175,49 @@ try {
       assert.match(await page.locator('#sub-title').inputValue(), /ChatGPT/);
       await page.keyboard.press('Escape');
       await page.getByRole('dialog').waitFor({ state: 'hidden' });
-      await page.getByRole('button', { name: 'Профиль' }).click();
-      await page.locator('.popover').getByText('Настройки').click();
+      await nav('Настройки');
+      const samples = page.getByRole('group', { name: 'Палитра' }).getByRole('button');
+      assert.equal(await samples.count(), 16);
+      const choice = page.locator('.swatches button[aria-pressed=true]');
+      assert.equal(await choice.innerText(), 'Бургунди');
+      assert.equal(await navigation.locator('[aria-current]').count(), 0);
+      await fits();
+      if (width === 390) {
+        const backgrounds = new Set();
+        for (const sample of await samples.all()) {
+          await sample.click();
+          assert.equal(await sample.getAttribute('aria-pressed'), 'true');
+          assert.equal(await choice.count(), 1);
+          backgrounds.add(await page.locator('.tide').evaluate((el) => getComputedStyle(el).backgroundColor));
+        }
+        assert.equal(backgrounds.size, 16);
+      }
+      const transparency = page.getByLabel('Прозрачный Dock');
+      assert.equal(await transparency.isVisible(), width < 600);
+      if (width < 600) {
+        assert.equal(await transparency.isChecked(), true);
+        const filter = () =>
+          navigation.evaluate(
+            (el) => getComputedStyle(el).backdropFilter || getComputedStyle(el).webkitBackdropFilter,
+          );
+        assert.match(await filter(), /blur/);
+        await transparency.uncheck();
+        assert.equal(await filter(), 'none');
+        await transparency.check();
+        assert.match(await filter(), /blur/);
+      }
+      await samples.filter({ hasText: 'Нефрит' }).click();
+      const jade = await color();
+      assert.notEqual(jade, initialColor);
+      await page.reload();
+      await rows.first().waitFor();
+      assert.equal(await color(), jade);
+      await nav('Настройки');
+      assert.equal(await choice.innerText(), 'Нефрит');
+      await samples.filter({ hasText: 'Бургунди' }).click();
+      assert.equal(await color(), initialColor);
+      await page.getByText('Системная', { exact: true }).click();
+      assert.equal(await page.locator('html').getAttribute('data-theme'), width === 390 ? 'dark' : 'light');
       await page.getByText('Светлая', { exact: true }).click();
       assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
       await page.getByText('Тёмная', { exact: true }).click();
@@ -154,8 +225,8 @@ try {
       await page.getByRole('button', { name: 'Добавить счёт' }).first().click();
       await page.locator('#acc-title').waitFor();
       await fits();
-      if (width === 1440) {
-        const start = await page.getByRole('navigation').getByText('Счета').boundingBox();
+      if (width === 390) {
+        const start = await page.getByRole('navigation').getByText('Траты').boundingBox();
         const end = await page.getByRole('navigation').getByText('Сегодня').boundingBox();
         await page.mouse.move(start.x + 10, start.y + 5);
         await page.mouse.down();
@@ -232,7 +303,7 @@ try {
         'PASS',
         useWebkit ? 'WebKit' : 'Chrome',
         width,
-        'Dock, library, sheets, themes, today, accounts, history, filters, AI, calendar, forecast, unchanged records',
+        'navigation, library, sheets, themes, palettes, today, accounts, history, filters, AI, calendar, forecast, unchanged records',
       );
     } catch (e) {
       console.error(errors, (await page.locator('body').innerText()).slice(0, 600));

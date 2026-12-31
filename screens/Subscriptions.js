@@ -1,4 +1,4 @@
-import { Spending } from '../components/Spending.js';
+import { Spending } from '../components/Spending.js?v=velvet1';
 import { rub, price } from '../insights.js';
 import { jsx as _jsx } from '../vendor/react-jsx-runtime.js';
 import { createElement as h, Fragment, useMemo, useRef, useState } from '../vendor/react-shim.js';

@@ -9,32 +9,24 @@ import {
 import { api } from './api.js';
 import { Icon } from './components/Icon.js?v=glass1';
 import { Dashboard } from './screens/Dashboard.js?v=glass1';
-import { Subscriptions } from './screens/Subscriptions.js?v=glass1';
+import { Subscriptions } from './screens/Subscriptions.js?v=velvet1';
 import { CalendarScreen } from './screens/CalendarScreen.js?v=glass1';
 import { Analytics } from './screens/Analytics.js?v=glass1';
 import { AccountsScreen } from './screens/AccountsScreen.js?v=glass1';
-import { SettingsScreen } from './screens/SettingsScreen.js?v=glass1';
-import { AuthGate } from './components/AuthGate.js?v=glass1';
+import { SettingsScreen } from './screens/SettingsScreen.js?v=velvet1';
+import { AuthGate } from './components/AuthGate.js?v=velvet1';
 import { isFirebaseConfigured, signOutUser, subscribeAuth } from './firebase.js';
 import { dateInitials, longDate, whenLabel } from './lib.js';
 import { Brand } from './components/Brand.js';
+import { applyTheme } from './components/Appearance.js?v=velvet1';
 
 const screens = [
   ['subs', 'Подписки', 'layers'],
   ['today', 'Сегодня', 'home'],
   ['calendar', 'Календарь', 'calendar'],
   ['money', 'Траты', 'bars'],
-  ['accounts', 'Счета', 'wallet'],
-  ['settings', 'Опции', 'gear'],
 ];
 
-export function applyTheme(pref) {
-  const dark =
-    pref === 'dark' || (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', dark ? '#051021' : '#d7eafb');
-}
 export default function App() {
   const isStatic = !!globalThis.__STATIC__;
   const useAuth = isStatic && isFirebaseConfigured();
@@ -154,7 +146,7 @@ export default function App() {
     'div',
     { className: 'shell' },
     h('a', { className: 'skip', href: '#main' }, 'К содержанию'),
-    h(Topbar, { user, state, navigate, notify }),
+    h(Topbar, { user, state, navigate, notify, screen }),
     h(
       'main',
       { className: 'main', id: 'main', tabIndex: -1 },
@@ -174,7 +166,6 @@ export default function App() {
             : h(Loading, { text: 'Загружаю подписки…' }),
       ),
     ),
-    h(Dock, { screen, navigate }),
     toast &&
       h(
         'div',
@@ -189,12 +180,12 @@ function Loading({ text }) {
   return h(
     'div',
     { className: 'loading', role: 'status' },
-    h('img', { src: './mark.svg?v=glass1', width: 60, height: 60, alt: '' }),
+    h('img', { src: './mark.svg?v=velvet1', width: 60, height: 60, alt: '' }),
     text,
   );
 }
 
-function Topbar({ user, state, navigate, notify }) {
+function Topbar({ user, state, navigate, notify, screen }) {
   const [pop, setPop] = useState('');
   const ref = useRef(null);
   const nearby = state?.subs.filter((s) => s.status === 'active' && s.daysLeft <= 7) || [];
@@ -229,9 +220,10 @@ function Topbar({ user, state, navigate, notify }) {
         onClick: () => go('subs'),
         'aria-label': 'Списание, к подпискам',
       },
-      h('img', { src: './mark.svg?v=glass1', alt: '', width: 36, height: 36 }),
+      h('img', { src: './mark.svg?v=velvet1', alt: '', width: 36, height: 36 }),
       'Списание',
     ),
+    h(Navigation, { screen, navigate: go }),
     h(
       'div',
       { ref, className: 'top-actions' },
@@ -252,6 +244,7 @@ function Topbar({ user, state, navigate, notify }) {
         {
           className: 'round avatar',
           'aria-label': 'Профиль',
+          'data-active': screen === 'settings' || screen === 'accounts',
           'aria-expanded': pop === 'profile',
           onClick: () => toggle('profile'),
         },
@@ -269,6 +262,7 @@ function Topbar({ user, state, navigate, notify }) {
                 { className: 'stack-tight' },
                 h('strong', null, user?.displayName || 'Профиль'),
                 h('p', { className: 'small muted' }, user?.email || 'На этом устройстве'),
+                h('button', { onClick: () => go('accounts') }, h(Icon, { name: 'wallet' }), 'Счета'),
                 h('button', { onClick: () => go('settings') }, h(Icon, { name: 'gear' }), 'Настройки'),
                 user &&
                   h(
@@ -316,14 +310,16 @@ function Topbar({ user, state, navigate, notify }) {
 
 // Keep the normal button click for keyboard and VoiceOver. Dragging only
 // commits on release, so moving across tabs never unmounts a form en route.
-function Dock({ screen, navigate }) {
+function Navigation({ screen, navigate }) {
+  const index = screens.findIndex(([id]) => id === screen);
   const gesture = useRef(null);
   const suppressClick = useRef(false);
   function begin(e) {
     if (!e.isPrimary || e.button !== 0) return;
     suppressClick.current = false;
-    const el = e.currentTarget,
-      first = el.querySelector('button').getBoundingClientRect();
+    const el = e.currentTarget;
+    if (getComputedStyle(el).position !== 'fixed') return;
+    const first = el.querySelector('button').getBoundingClientRect();
     gesture.current = {
       pointer: e.pointerId,
       x: e.clientX,
@@ -363,7 +359,8 @@ function Dock({ screen, navigate }) {
     {
       className: 'tabbar',
       'aria-label': 'Разделы',
-      style: { '--pos': screens.findIndex(([id]) => id === screen) },
+      style: { '--pos': Math.max(0, index), '--tabs': screens.length },
+      'data-primary': index !== -1,
       onPointerDown: begin,
       onPointerMove: slide,
       onPointerUp: finish,
@@ -386,7 +383,7 @@ function Dock({ screen, navigate }) {
           type: 'button',
           key: id,
           'aria-current': id === screen ? 'page' : undefined,
-          'aria-label': id === 'settings' ? 'Настройки' : title,
+          'aria-label': title,
           onClick: () => navigate(id),
         },
         h(Icon, { name: icon, size: 24 }),

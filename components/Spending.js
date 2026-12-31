@@ -2,20 +2,27 @@ import { createElement as h, useMemo, useRef, useEffect, useState } from '../ven
 import { Icon } from './Icon.js?v=glass1';
 import { CATEGORIES, money, monthlyEquivalent, plural } from '../lib.js';
 import { price, rub } from '../insights.js';
+import { currentColor } from './Appearance.js?v=velvet1';
 
-const palette = [
-  '#40c6ff',
-  '#42efd4',
-  '#818aff',
-  '#ffc389',
-  '#fb87bd',
-  '#8cdc87',
-  '#3685ff',
-  '#63edff',
-  '#b88bfe',
-  '#ff9089',
-  '#dfecfb',
-];
+// Alternate lighter and deeper shades so neighbouring slices remain distinct.
+// Legend percentages also convey proportions without relying on colour.
+function tone(hex, i) {
+  const ratio = [0.14, 0.61, -0.18, 0.83, 0.39, -0.36, 0.72, 0.27, 0, 0.51, -0.26][i % 11];
+  const target = ratio < 0 ? 0 : 255;
+  return (
+    '#' +
+    hex
+      .slice(1)
+      .match(/../g)
+      .map((pair) => {
+        const channel = parseInt(pair, 16);
+        return Math.round(channel + (target - channel) * Math.abs(ratio))
+          .toString(16)
+          .padStart(2, '0');
+      })
+      .join('')
+  );
+}
 const tau = 2 * Math.PI;
 
 // Shade just the annulus, once per data change. The specular bands run around
@@ -26,7 +33,7 @@ function drawRing(canvas, parts, sum) {
   if (!ctx) return;
   const pixels = ctx.createImageData(size, size);
   let at = 0;
-  const arcs = (sum ? parts : [{ value: 1, color: '#556e88' }]).map((part) => {
+  const arcs = (sum ? parts : [{ value: 1, color: '#848386' }]).map((part) => {
     const start = at;
     at += (part.value / (sum || 1)) * tau;
     return {
@@ -70,7 +77,7 @@ function drawRing(canvas, parts, sum) {
   ctx.putImageData(pixels, 0, 0);
 }
 
-function breakdown(list, rates) {
+function breakdown(list, rates, pigment) {
   const active = list.filter((s) => s.status === 'active');
   const map = new Map();
   let sum = 0,
@@ -89,7 +96,7 @@ function breakdown(list, rates) {
     .map(([category, value], i) => ({
       title: CATEGORIES[category] || category,
       value,
-      color: palette[i % palette.length],
+      color: tone(pigment, i),
     }));
   return { parts, sum, count: active.length, missing };
 }
@@ -99,7 +106,11 @@ export function Spending({ list, rates, onNavigate }) {
   const [year, setYear] = useState(false);
   const [selected, setSelected] = useState(null);
   const canvas = useRef(null);
-  const { parts, sum, count, missing } = useMemo(() => breakdown(list, rates), [list, rates]);
+  const [, pigment] = currentColor();
+  const { parts, sum, count, missing } = useMemo(
+    () => breakdown(list, rates, pigment),
+    [list, rates, pigment],
+  );
   useEffect(() => {
     drawRing(canvas.current, parts, sum);
     setSelected(null);
@@ -170,6 +181,7 @@ export function Spending({ list, rates, onNavigate }) {
             { key: part.title, onMouseEnter: () => setSelected(part), onMouseLeave: () => setSelected(null) },
             h('i', { style: { background: part.color } }),
             h('span', null, part.title),
+            h('small', null, part.value / sum < 0.01 ? '<1%' : Math.round((part.value / sum) * 100) + '%'),
             h('strong', null, money(part.value * (year ? 12 : 1))),
           ),
         ),

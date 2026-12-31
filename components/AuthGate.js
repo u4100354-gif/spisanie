@@ -42,7 +42,7 @@ export function AuthGate() {
       children: [
         _jsxs('div', {
           className: 'wordmark',
-          children: [_jsx('img', { src: './mark.svg?v=glass1', alt: '', width: 50, height: 50 }), 'Списание'],
+          children: [_jsx('img', { src: './mark.svg?v=velvet1', alt: '', width: 50, height: 50 }), 'Списание'],
         }),
         _jsx('h1', {
           className: 'screen-title',

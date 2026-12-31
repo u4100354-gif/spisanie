@@ -3,17 +3,17 @@
   "short_name": "Списание",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#051021",
-  "theme_color": "#051021",
+  "background_color": "#111113",
+  "theme_color": "#111113",
   "icons": [
     {
-      "src": "./mark.svg",
+      "src": "./mark.svg?v=velvet1",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
     },
     {
-      "src": "./assets/app-icon.png",
+      "src": "./assets/app-icon.png?v=velvet1",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
