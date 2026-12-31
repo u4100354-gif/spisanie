@@ -1,4 +1,4 @@
-import { staticRequest } from './static-api.js';
+import { staticRequest } from './static-api.js?v=velvet2';
 const STATIC = !!globalThis.__STATIC__;
 async function request(path, init) {
     if (STATIC)

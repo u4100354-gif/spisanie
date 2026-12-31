@@ -1,9 +1,9 @@
-import { Spending } from '../components/Spending.js?v=velvet1';
+import { Spending } from '../components/Spending.js?v=velvet2';
 import { rub, price } from '../insights.js';
 import { jsx as _jsx } from '../vendor/react-jsx-runtime.js';
 import { createElement as h, Fragment, useMemo, useRef, useState } from '../vendor/react-shim.js';
 import { ScreenHead, SubRow, EmptyState } from '../components/Parts.js?v=glass1';
-import { SubscriptionSheet } from '../components/SubscriptionSheet.js?v=glass1';
+import { SubscriptionSheet } from '../components/SubscriptionSheet.js?v=velvet2';
 import { Icon } from '../components/Icon.js?v=glass1';
 import { CATEGORIES, monthlyEquivalent } from '../lib.js';
 const FILTERS = [
@@ -62,7 +62,7 @@ export function Subscriptions({ state, actions, notify, onNavigate }) {
       ),
       actions: h(
         'button',
-        { className: 'btn btn-primary create', onClick: add, 'aria-label': 'Добавить подписку' },
+        { type: 'button', className: 'btn btn-primary create', onClick: add, 'aria-label': 'Добавить подписку' },
         h(Icon, { name: 'plus', size: 21 }),
         h('span', null, 'Добавить', h('span', { className: 'wide-text' }, ' подписку')),
       ),
@@ -95,6 +95,7 @@ export function Subscriptions({ state, actions, notify, onNavigate }) {
               h(
                 'button',
                 {
+                  type: 'button',
                   'aria-label': 'Очистить поиск',
                   onClick: () => {
                     setQuery('');
@@ -125,6 +126,7 @@ export function Subscriptions({ state, actions, notify, onNavigate }) {
             h(
               'button',
               {
+                type: 'button',
                 key: item.id,
                 'aria-pressed': filter === item.id,
                 onClick: (e) => {
@@ -154,12 +156,12 @@ export function Subscriptions({ state, actions, notify, onNavigate }) {
             ? h(EmptyState, {
                 title: 'Ничего не нашлось',
                 text: 'Измените запрос или выберите другой фильтр.',
-                action: h('button', { className: 'btn btn-sm', onClick: reset }, 'Сбросить фильтры'),
+                action: h('button', { type: 'button', className: 'btn btn-sm', onClick: reset }, 'Сбросить фильтры'),
               })
             : h(EmptyState, {
                 title: 'Здесь будут ваши подписки',
                 text: 'Добавьте сервис, стоимость и дату продления.',
-                action: h('button', { className: 'btn btn-sm', onClick: add }, 'Добавить первую подписку'),
+                action: h('button', { type: 'button', className: 'btn btn-sm btn-primary', onClick: add }, 'Добавить первую подписку'),
               }),
       ),
       h(Spending, { list, rates: state.settings.rates, onNavigate }),

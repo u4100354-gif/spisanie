@@ -1,11 +1,13 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "../vendor/react-jsx-runtime.js";
 import { useMemo, useState } from '../vendor/react-shim.js';
+import { api } from '../api.js?v=velvet2';
 import { Horizon } from '../components/Horizon.js';
 import { ScreenHead, SubRow, Stat, EmptyState } from '../components/Parts.js?v=glass1';
 import { Icon } from '../components/Icon.js?v=glass1';
-import { SubscriptionSheet } from '../components/SubscriptionSheet.js?v=glass1';
-import { convert, longDate, money, plural, whenLabel } from '../lib.js';
-export function Dashboard({ state, onNavigate, actions, notify, }) {
+import { SubscriptionSheet } from '../components/SubscriptionSheet.js?v=velvet2';
+import { price, rub } from '../insights.js';
+import { longDate, money, plural, whenLabel } from '../lib.js';
+export function Dashboard({ state, onNavigate, actions, notify, reload, }) {
     const [openId, setOpenId] = useState(null);
     const [adding, setAdding] = useState(false);
     const active = state.subs.filter((s) => s.status === 'active');
@@ -15,16 +17,17 @@ export function Dashboard({ state, onNavigate, actions, notify, }) {
     const nearest = [...active].sort((a, b) => a.daysLeft - b.daysLeft);
     const editing = openId ? state.subs.find((s) => s.id === openId) ?? null : null;
     const savedIfCut = useMemo(() => {
-        const cache = soon.filter((s) => s.trial);
-        return cache.reduce((sum, s) => sum + convert(s.amount, s.currency, state.settings.rates), 0);
-    }, [soon]);
+        return soon
+            .filter((s) => s.trial)
+            .reduce((sum, s) => sum + (rub(price(s), s.currency, state.settings.rates) ?? 0), 0);
+    }, [soon, state.settings.rates]);
     const todayLabel = longDate(state.meta.today);
     const nextSub = nearest[0];
     return (_jsxs(_Fragment, { children: [_jsx(ScreenHead, { title: "Сегодня", sub: `${todayLabel}. ${nextSub ? `Ближайшее продление — ${nextSub.title}, ${whenLabel(nextSub.daysLeft)}.` : 'Даты продлений собраны в одном месте.'}`, actions: _jsxs("button", { type: "button", className: "btn btn-primary", onClick: () => setAdding(true), children: [_jsx(Icon, { name: "plus", size: 14 }), "Добавить подписку"] }) }), _jsxs("section", { className: "summary", "aria-label": "Сводка", children: [_jsxs("div", { className: "total", children: [_jsx("h2", { className: "fact-label", children: state.stats.taxMonthly > 0 ? 'Уходит в месяц с налогами' : 'Уходит каждый месяц' }), _jsxs("p", { className: "total-figure", children: [Math.round(state.stats.monthly + state.stats.taxMonthly)
                                         .toLocaleString('ru-RU')
                                         .replace(/ /g, ' '), _jsx("span", { className: "unit", children: " ₽" })] }), _jsxs("p", { className: "total-line", children: ["За год — ", _jsx("strong", { children: money(state.stats.yearly + state.stats.taxYearly) }), state.stats.taxMonthly > 0
                                         ? ` (подписки ${state.stats.monthlyLabel} + налоги ${state.stats.taxMonthlyLabel}/мес)`
-                                        : '', ". Это ", state.stats.activeCount, ' ', plural(state.stats.activeCount, 'активная подписка', 'активные подписки', 'активных подписок'), state.stats.trialCount > 0 ? `, ${state.stats.trialCount} из них на пробном периоде` : '', "."] }), state.settings.monthlyBudget && state.settings.monthlyBudget > 0 ? (() => {
+                                        : '', ". Это ", state.stats.activeCount, ' ', plural(state.stats.activeCount, 'активная подписка', 'активные подписки', 'активных подписок'), state.stats.trialCount > 0 ? `, ${state.stats.trialCount} из них на пробном периоде` : '', "."] }), state.stats.missingRates > 0 ? _jsxs("p", { className: "micro muted", style: { marginTop: '0.45rem' }, children: ["Без курса в итогах пропущено: ", state.stats.missingRates] }) : null, state.settings.monthlyBudget && state.settings.monthlyBudget > 0 ? (() => {
                                 const spent = state.stats.monthly + state.stats.taxMonthly;
                                 const limit = state.settings.monthlyBudget;
                                 const pct = Math.min(100, Math.round((spent / limit) * 100));
@@ -46,9 +49,14 @@ export function Dashboard({ state, onNavigate, actions, notify, }) {
                                     .filter((s) => s.trial)
                                     .sort((a, b) => a.daysLeft - b.daysLeft)
                                     .map((sub) => (_jsxs("div", { className: "note", "data-kind": "trial", children: [_jsxs("span", { children: [sub.title, " — ", money(sub.amount, sub.currency), ", ", whenLabel(sub.daysLeft)] }), _jsx("button", { type: "button", className: "btn btn-sm", onClick: () => setOpenId(sub.id), children: "Проверить" })] }, sub.id))) })) : (_jsx("p", { className: "small muted", children: "Сейчас нет пробных подписок." })), _jsx("hr", { className: "divider", style: { margin: '1.5rem 0' } }), _jsxs("div", { className: "panel-head", children: [_jsx("h2", { className: "panel-title", id: "notes-title", children: "Напоминания" }), state.stats.unread > 0 ? (_jsx("button", { type: "button", className: "panel-link", onClick: async () => {
-                                            await fetch('/api/notifications/read', { method: 'POST' });
-                                            notify('Напоминания отмечены прочитанными');
-                                            window.location.reload();
+                                            try {
+                                                await api.readNotifications();
+                                                await reload();
+                                                notify('Напоминания отмечены прочитанными');
+                                            }
+                                            catch (err) {
+                                                notify(err instanceof Error ? err.message : 'Не удалось обновить напоминания', 'bad');
+                                            }
                                         }, children: "прочитать все" })) : null] }), state.notifications.length ? (_jsx("div", { className: "notes", children: state.notifications.slice(0, 5).map((note) => (_jsxs("article", { className: "note", "data-kind": note.kind, children: [_jsxs("span", { children: [_jsx("span", { children: note.title }), ' ', _jsx("span", { className: "micro muted", children: note.kind === 'upcoming'
                                                         ? 'скоро продление'
                                                         : note.kind === 'trial'

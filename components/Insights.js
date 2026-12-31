@@ -86,12 +86,16 @@ export function History({ state }) {
               'aria-label': text,
               'aria-pressed': month === m.key,
               'data-current': (month || state.meta.today.slice(0, 7)) === m.key,
+              'data-empty': m.amount === 0 ? 'true' : undefined,
               onClick: () => {
                 setMonth(m.key === month ? '' : m.key);
                 setStatus('');
               },
             },
-            h('span', { className: 'bar', style: { height: (m.amount / max) * 100 + '%' } }),
+            h('span', {
+              className: 'bar',
+              style: { height: m.amount > 0 ? Math.max(4, (m.amount / max) * 100) + '%' : '3px' },
+            }),
             h('span', { className: 'bar-label' }, monthName(m.key).slice(0, 3)),
           );
         }),
@@ -164,34 +168,38 @@ export function Providers({ state }) {
     'section',
     { className: 'insights stack-tight', 'aria-labelledby': 'providers-title' },
     label('providers-title', 'ИИ-провайдеры', note('Активные · ' + sumText(result) + ' в месяц')),
-    result.rows.length > 0 &&
-      h(
-        'div',
-        { className: 'rows' },
-        result.rows.map((s) =>
-          h(
-            'div',
-            { key: s.id, className: 'row ai-row', 'data-status': s.status },
-            h(Brand, { title: s.title, small: true }),
-            description(
-              s.title,
-              (s.status === 'paused' ? 'Пауза · ' : '') +
-                fmt(s.amount, s.currency) +
-                ' ' +
-                periodLabel(s.period, s.period_days),
-            ),
+    result.rows.length > 0
+      ? h(
+          'div',
+          { className: 'rows' },
+          result.rows.map((s) =>
             h(
-              'span',
-              { className: 'cat-track', 'aria-hidden': true },
-              h('span', { className: 'cat-fill', style: { width: (s.rub / max) * 100 + '%' } }),
-            ),
-            figure(
-              s.rub == null ? fmt(s.monthly, s.currency) : fmt(s.rub),
-              s.rub == null ? 'в месяц · нет курса' : 'в месяц',
+              'div',
+              { key: s.id, className: 'row ai-row', 'data-status': s.status },
+              h(Brand, { title: s.title, small: true }),
+              description(
+                s.title,
+                (s.status === 'paused' ? 'Пауза · ' : '') +
+                  fmt(s.amount, s.currency) +
+                  ' ' +
+                  periodLabel(s.period, s.period_days),
+              ),
+              h(
+                'span',
+                { className: 'cat-track', 'aria-hidden': true },
+                h('span', {
+                  className: 'cat-fill',
+                  style: { width: s.rub != null ? (s.rub / max) * 100 + '%' : '0%' },
+                }),
+              ),
+              figure(
+                s.rub == null ? fmt(s.monthly, s.currency) : fmt(s.rub),
+                s.rub == null ? 'в месяц · нет курса' : 'в месяц',
+              ),
             ),
           ),
-        ),
-      ),
+        )
+      : note('ИИ-подписок пока не найдено.'),
     note(
       'Тарифы приведены к месяцу с учётом суммы с карты и текущих курсов. Паузы исключены из итога. Для других сервисов выберите категорию «ИИ» в карточке.',
     ),

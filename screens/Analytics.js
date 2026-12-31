@@ -1,5 +1,5 @@
 import { price, rub } from '../insights.js';
-import { History, Providers } from '../components/Insights.js?v=glass1';
+import { History, Providers } from '../components/Insights.js?v=velvet2';
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "../vendor/react-jsx-runtime.js";
 import { useMemo, useState } from '../vendor/react-shim.js';
 import { ScreenHead, EmptyState } from '../components/Parts.js?v=glass1';
@@ -43,11 +43,12 @@ export function Analytics({ state }) {
                             const preset = findPresetForTitle(s.title);
                             const region = preset?.regions.find((r) => r.currency === s.currency) || preset?.regions[0];
                             const annualCurrent = monthlyOf(s) * 12;
-                            const annualPlan = region?.yearlyAmount && region.currency === s.currency
+                            const sameTier = Boolean(region?.yearlyAmount && region.currency === s.currency && region.amount > 0 && Math.abs(s.amount - region.amount) / region.amount <= 0.25);
+                            const annualPlan = sameTier
                                 ? convert(region.yearlyAmount * (s.amount > 0 ? price(s) / s.amount : 1), s.currency, rates)
                                 : annualCurrent * 0.83;
                             const save = Math.max(0, annualCurrent - annualPlan);
-                            const exact = Boolean(region?.yearlyAmount && region.currency === s.currency);
+                            const exact = sameTier;
                             return { sub: s, annualCurrent, annualPlan, save, exact };
                         });
                         const totalSave = rows.reduce((acc, r) => acc + r.save, 0);

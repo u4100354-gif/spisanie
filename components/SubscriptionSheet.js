@@ -5,13 +5,13 @@ import {
   CURRENCIES,
   PERIOD_OPTIONS,
   CATEGORIES,
-  convert,
   money,
   monthlyEquivalent,
   toISO,
   parseISO,
   whenLabel,
 } from '../lib.js';
+import { rub } from '../insights.js';
 import { DEFAULT_CARD_FEE_PERCENT, SERVICE_PRESETS, estimateCharged } from '../presets.js';
 import { Icon } from './Icon.js?v=glass1';
 const CATEGORY_KEYS = Object.keys(CATEGORIES);
@@ -99,11 +99,18 @@ export function SubscriptionSheet({
     };
   }, []);
   const numeric = Number(String(amount).replace(',', '.'));
-  const monthly =
-    Number.isFinite(numeric) && numeric > 0
-      ? convert(monthlyEquivalent(numeric, period, Number(periodDays) || 30), currency, rates)
+  const chargedParsed = charged.trim() ? Number(String(charged).replace(',', '.')) : null;
+  const chargedNum = Number.isFinite(chargedParsed) && chargedParsed > 0 ? chargedParsed : 0;
+  const effectiveAmount = chargedNum > 0 ? chargedNum : numeric;
+  const customDays = Number(periodDays);
+  const monthlyRub =
+    Number.isFinite(effectiveAmount) && effectiveAmount > 0
+      ? rub(
+          monthlyEquivalent(effectiveAmount, period, Number.isFinite(customDays) && customDays > 0 ? customDays : 30),
+          currency,
+          rates,
+        )
       : 0;
-  const chargedNum = Number(String(charged).replace(',', '.')) || 0;
   async function changeStatus(action) {
     setBusy(true);
     try {
@@ -125,6 +132,18 @@ export function SubscriptionSheet({
       setError('Укажите сумму списания');
       return;
     }
+    if (charged.trim() && (!Number.isFinite(chargedParsed) || chargedParsed <= 0)) {
+      setError('Проверьте сумму с комиссией и налогом');
+      return;
+    }
+    if (period === 'custom' && (!Number.isFinite(customDays) || customDays < 1)) {
+      setError('Укажите положительное число дней между списаниями');
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || toISO(parseISO(date)) !== date) {
+      setError('Укажите дату следующего списания');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -132,10 +151,10 @@ export function SubscriptionSheet({
         title: title.trim(),
         vendor: vendor.trim() || null,
         amount: numeric,
-        charged: charged.trim() ? Number(charged.replace(',', '.')) : null,
+        charged: chargedNum > 0 ? chargedNum : null,
         currency,
         period,
-        period_days: period === 'custom' ? Number(periodDays) || 30 : null,
+        period_days: period === 'custom' ? Math.round(customDays) : null,
         next_charge_on: date,
         category,
         account_id: accountId ? Number(accountId) : null,
@@ -150,7 +169,10 @@ export function SubscriptionSheet({
       setBusy(false);
     }
   }
-  const daysAway = Math.round((parseISO(date).getTime() - parseISO(toISO(new Date())).getTime()) / 86400000);
+  const dateValid = /^\d{4}-\d{2}-\d{2}$/.test(date) && toISO(parseISO(date)) === date;
+  const daysAway = dateValid
+    ? Math.round((parseISO(date).getTime() - parseISO(toISO(new Date())).getTime()) / 86400000)
+    : null;
   return _jsx('div', {
     className: 'scrim',
     role: 'presentation',
@@ -182,7 +204,9 @@ export function SubscriptionSheet({
                       ? 'На паузе'
                       : sub.status === 'cancelled'
                         ? 'Отменена'
-                        : `Продление ${whenLabel(daysAway)}`
+                        : daysAway != null
+                          ? `Продление ${whenLabel(daysAway)}`
+                          : 'Укажите дату продления'
                     : 'Выберите сервис или введите название',
                 }),
               ],
@@ -421,7 +445,10 @@ export function SubscriptionSheet({
                           value: date,
                           onChange: (event) => setDate(event.target.value),
                         }),
-                        _jsx('span', { className: 'hint', children: whenLabel(daysAway) }),
+                        _jsx('span', {
+                          className: 'hint',
+                          children: daysAway != null ? whenLabel(daysAway) : 'Укажите дату',
+                        }),
                       ],
                     }),
                     _jsxs('div', {
@@ -437,9 +464,12 @@ export function SubscriptionSheet({
                             _jsx('option', { value: key, children: CATEGORIES[key] }, key),
                           ),
                         }),
-                        _jsxs('span', {
+                        _jsx('span', {
                           className: 'hint',
-                          children: [money(monthly), ' в месяц по текущему курсу'],
+                          children:
+                            monthlyRub == null
+                              ? `Нет курса для ${currency}`
+                              : `${money(monthlyRub)} в месяц по текущему курсу`,
                         }),
                       ],
                     }),

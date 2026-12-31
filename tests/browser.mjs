@@ -51,11 +51,20 @@ const db = {
   })),
 };
 try {
-  for (const width of [1440, 390, 320, 430]) {
+  for (const [width, height, mobile] of [
+    [1440, 900, false],
+    [768, 1024, false],
+    [390, 659, true],
+    [320, 900, true],
+    [430, 900, true],
+    [844, 390, true],
+  ]) {
+    const isLandscapePhone = width === 844 && height === 390;
+    const isDock = mobile && (width <= 600 || isLandscapePhone);
     const page = await browser.newPage({
-      viewport: { width, height: width === 390 ? 659 : 900 },
-      hasTouch: width < 600,
-      isMobile: width < 600,
+      viewport: { width, height },
+      hasTouch: mobile,
+      isMobile: mobile,
       reducedMotion: width === 320 ? 'reduce' : 'no-preference',
       timezoneId: 'Asia/Vladivostok',
       colorScheme: width === 390 ? 'dark' : 'light',
@@ -123,7 +132,7 @@ try {
       ]);
       const box = await navigation.boundingBox();
       const position = await navigation.evaluate((el) => getComputedStyle(el).position);
-      if (width < 600) {
+      if (isDock) {
         assert.equal(position, 'fixed');
         assert.ok(
           box.x > 0 &&
@@ -149,7 +158,7 @@ try {
       await page.getByRole('button', { name: 'Все', exact: true }).click();
       await page.getByLabel('Сортировка').selectOption('title');
       assert.match(await rows.first().innerText(), /Alpha/);
-      if (width < 600) {
+      if (width <= 890) {
         await page.locator('.mobile-total').click();
         assert.ok(await page.locator('.legend').isVisible());
         await page.locator('.mobile-total').click();
@@ -173,8 +182,30 @@ try {
       await page.locator('#preset-search').fill('ChatGPT');
       await page.locator('.preset-chip').first().click();
       assert.match(await page.locator('#sub-title').inputValue(), /ChatGPT/);
+      if (width === 390) {
+        await page.locator('#sub-date').fill('');
+        assert.doesNotMatch(await page.getByRole('dialog').innerText(), /NaN/);
+        await page.getByRole('button', { name: 'Добавить', exact: true }).click();
+        assert.match(await page.getByRole('dialog').innerText(), /Укажите дату/);
+      }
       await page.keyboard.press('Escape');
       await page.getByRole('dialog').waitFor({ state: 'hidden' });
+      // Keyboard: Bell popover Escape restores focus to trigger; ArrowRight moves across nav tabs
+      if (width === 1440) {
+        const bell = page.getByRole('button', { name: 'Ближайшие продления' });
+        await bell.click();
+        await page.locator('.popover').waitFor();
+        await page.keyboard.press('Escape');
+        await page.locator('.popover').waitFor({ state: 'hidden' });
+        assert.equal(await bell.evaluate((el) => document.activeElement === el), true);
+        const firstTab = navigation.getByRole('button', { name: 'Подписки', exact: true });
+        await firstTab.focus();
+        await page.keyboard.press('ArrowRight');
+        assert.equal(
+          await navigation.getByRole('button', { name: 'Сегодня', exact: true }).evaluate((el) => document.activeElement === el),
+          true,
+        );
+      }
       await nav('Настройки');
       const samples = page.getByRole('group', { name: 'Палитра' }).getByRole('button');
       assert.equal(await samples.count(), 16);
@@ -184,17 +215,56 @@ try {
       await fits();
       if (width === 390) {
         const backgrounds = new Set();
+        const checkContrast = () =>
+          page.evaluate(() => {
+            const parse = (hex) => {
+              const s = hex.trim();
+              if (/^#[0-9a-f]{6}$/i.test(s))
+                return [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)];
+              const m = s.match(/\d+/g);
+              return m ? m.slice(0, 3).map(Number) : [0, 0, 0];
+            };
+            const lum = ([r, g, b]) =>
+              [r, g, b]
+                .map((v) => {
+                  const c = v / 255;
+                  return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+                })
+                .reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
+            const ratio = (a, b) => {
+              const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+              return (hi + 0.05) / (lo + 0.05);
+            };
+            const cs = getComputedStyle(document.documentElement);
+            const action = parse(cs.getPropertyValue('--action'));
+            const accentDark = parse(cs.getPropertyValue('--accent-dark'));
+            const accentLight = parse(cs.getPropertyValue('--accent-light'));
+            return {
+              actionOnWhite: ratio(action, [255, 255, 255]),
+              darkAccent: ratio(accentDark, [26, 24, 29]),
+              lightAccent: ratio(accentLight, [248, 246, 244]),
+            };
+          });
         for (const sample of await samples.all()) {
           await sample.click();
           assert.equal(await sample.getAttribute('aria-pressed'), 'true');
           assert.equal(await choice.count(), 1);
           backgrounds.add(await page.locator('.tide').evaluate((el) => getComputedStyle(el).backgroundColor));
+          const c = await checkContrast();
+          assert.ok(c.actionOnWhite >= 4.5, 'action contrast ' + JSON.stringify(c));
+          assert.ok(c.darkAccent >= 4.5, 'dark accent contrast ' + JSON.stringify(c));
+          assert.ok(c.lightAccent >= 4.5, 'light accent contrast ' + JSON.stringify(c));
         }
         assert.equal(backgrounds.size, 16);
+        // Focusing a form input on iPhone hides the floating Dock so keyboard does not collide.
+        await page.locator('#monthly-budget').focus();
+        assert.equal(await page.locator('nav.tabbar').evaluate((el) => getComputedStyle(el).visibility), 'hidden');
+        await page.locator('#monthly-budget').blur();
+        assert.equal(await page.locator('nav.tabbar').evaluate((el) => getComputedStyle(el).visibility), 'visible');
       }
       const transparency = page.getByLabel('Прозрачный Dock');
-      assert.equal(await transparency.isVisible(), width < 600);
-      if (width < 600) {
+      assert.equal(await transparency.isVisible(), isDock);
+      if (isDock) {
         assert.equal(await transparency.isChecked(), true);
         const filter = () =>
           navigation.evaluate(
@@ -220,7 +290,9 @@ try {
       assert.equal(await page.locator('html').getAttribute('data-theme'), width === 390 ? 'dark' : 'light');
       await page.getByText('Светлая', { exact: true }).click();
       assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
+      assert.equal(await page.locator('meta[name="theme-color"]').getAttribute('content'), '#f6f5f3');
       await page.getByText('Тёмная', { exact: true }).click();
+      assert.equal(await page.locator('meta[name="theme-color"]').getAttribute('content'), '#101013');
       await nav('Счета');
       await page.getByRole('button', { name: 'Добавить счёт' }).first().click();
       await page.locator('#acc-title').waitFor();
@@ -302,7 +374,7 @@ try {
       console.log(
         'PASS',
         useWebkit ? 'WebKit' : 'Chrome',
-        width,
+        `${width}x${height}`,
         'navigation, library, sheets, themes, palettes, today, accounts, history, filters, AI, calendar, forecast, unchanged records',
       );
     } catch (e) {

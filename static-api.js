@@ -1,7 +1,7 @@
 // @ts-nocheck
 // Статичная версия для GitHub Pages: данные в Firestore (если настроен Firebase) или в localStorage браузера.
-import { price } from './insights.js';
-import { advance, convert, diffDays, money, monthlyEquivalent, todayISO, PERIODS } from './domain.js';
+import { price, rub } from './insights.js';
+import { advance, diffDays, money, monthlyEquivalent, todayISO, PERIODS } from './domain.js';
 import { getCurrentUid, isFirebaseConfigured, loadUserDoc, saveUserDoc } from './firebase.js';
 const KEY = 'spisanie-static-v1';
 const nowISO = () => new Date().toISOString();
@@ -122,9 +122,24 @@ async function summary(db) {
     const rates = db.settings.rates;
     const subs = [...db.subs].sort((a, b) => a.next_charge_on.localeCompare(b.next_charge_on)).map(withDays);
     const active = subs.filter((s) => s.status === 'active');
-    const monthly = active.reduce((sum, s) => sum + convert(monthlyEquivalent(s.amount, s.period, s.period_days), s.currency, rates), 0);
+    let monthly = 0;
+    let taxMonthly = 0;
+    let missingRates = 0;
     const taxOf = (s) => (s.charged && s.charged > s.amount ? s.charged - s.amount : 0);
-    const taxMonthly = active.reduce((sum, s) => sum + convert(monthlyEquivalent(taxOf(s), s.period, s.period_days), s.currency, rates), 0);
+    for (const s of active) {
+        const baseRub = rub(monthlyEquivalent(s.amount, s.period, s.period_days), s.currency, rates);
+        if (baseRub == null) {
+            missingRates += 1;
+            continue;
+        }
+        monthly += baseRub;
+        const extra = taxOf(s);
+        if (extra > 0) {
+            const taxRub = rub(monthlyEquivalent(extra, s.period, s.period_days), s.currency, rates);
+            if (taxRub != null)
+                taxMonthly += taxRub;
+        }
+    }
     const byId = new Map(db.subs.map((s) => [s.id, s]));
     const charges = db.charges
         .filter((c) => byId.has(c.subscription_id))
@@ -137,12 +152,18 @@ async function summary(db) {
     for (const c of charges) {
         if (c.status !== 'paid')
             continue;
+        const amountRub = rub(Number(c.amount), c.currency, rates);
+        if (amountRub == null)
+            continue;
         const key = c.paid_on.slice(0, 7);
-        byMonth.set(key, (byMonth.get(key) || 0) + convert(c.amount, c.currency, rates));
+        byMonth.set(key, (byMonth.get(key) || 0) + amountRub);
     }
     const byCategory = new Map();
     for (const s of active) {
-        byCategory.set(s.category, (byCategory.get(s.category) || 0) + convert(monthlyEquivalent(s.amount, s.period, s.period_days), s.currency, rates));
+        const amountRub = rub(monthlyEquivalent(price(s), s.period, s.period_days), s.currency, rates);
+        if (amountRub == null)
+            continue;
+        byCategory.set(s.category, (byCategory.get(s.category) || 0) + amountRub);
     }
     return {
         subs,
@@ -154,6 +175,7 @@ async function summary(db) {
             taxMonthlyLabel: money(taxMonthly),
             taxYearlyLabel: money(taxMonthly * 12),
             activeCount: active.length,
+            missingRates,
             trialCount: active.filter((s) => s.trial).length,
             nextDays: active.length ? Math.min(...active.map((s) => s.daysLeft)) : null,
             monthlyLabel: money(monthly),

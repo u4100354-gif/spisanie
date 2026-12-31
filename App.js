@@ -6,19 +6,19 @@ import {
   useMemo,
   useState,
 } from './vendor/react-shim.js';
-import { api } from './api.js';
+import { api } from './api.js?v=velvet2';
 import { Icon } from './components/Icon.js?v=glass1';
-import { Dashboard } from './screens/Dashboard.js?v=glass1';
-import { Subscriptions } from './screens/Subscriptions.js?v=velvet1';
-import { CalendarScreen } from './screens/CalendarScreen.js?v=glass1';
-import { Analytics } from './screens/Analytics.js?v=glass1';
-import { AccountsScreen } from './screens/AccountsScreen.js?v=glass1';
-import { SettingsScreen } from './screens/SettingsScreen.js?v=velvet1';
+import { Dashboard } from './screens/Dashboard.js?v=velvet2';
+import { Subscriptions } from './screens/Subscriptions.js?v=velvet2';
+import { CalendarScreen } from './screens/CalendarScreen.js?v=velvet2';
+import { Analytics } from './screens/Analytics.js?v=velvet2';
+import { AccountsScreen } from './screens/AccountsScreen.js?v=velvet2';
+import { SettingsScreen } from './screens/SettingsScreen.js?v=velvet2';
 import { AuthGate } from './components/AuthGate.js?v=velvet1';
 import { isFirebaseConfigured, signOutUser, subscribeAuth } from './firebase.js';
 import { dateInitials, longDate, whenLabel } from './lib.js';
 import { Brand } from './components/Brand.js';
-import { applyTheme } from './components/Appearance.js?v=velvet1';
+import { applyPalette, applyTheme, currentColor, readThemePref } from './components/Appearance.js?v=velvet2';
 
 const screens = [
   ['subs', 'Подписки', 'layers'],
@@ -37,11 +37,12 @@ export default function App() {
   const [error, setError] = useState(null);
   const [toast, setToast] = useState(null);
   useEffect(() => {
-    const read = () => localStorage.getItem('spisanie-theme') || 'dark';
-    applyTheme(read());
+    const [, hex] = currentColor();
+    applyPalette(hex);
+    applyTheme(readThemePref());
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const onChange = () => {
-      if (read() === 'system') applyTheme('system');
+      if (readThemePref() === 'system') applyTheme('system');
     };
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
@@ -113,7 +114,10 @@ export default function App() {
       frame = requestAnimationFrame(() => {
         frame = null;
         const { clientX: x, clientY: y, target } = event;
-        const surface = target.closest('.glass,.tabbar,.account-card,.btn-primary,.auth-box');
+        const surface =
+          target instanceof Element
+            ? target.closest('.glass,.tabbar,.account-card,.btn-primary,.auth-box')
+            : null;
         if (prev && prev !== surface) prev.style.removeProperty('--shine');
         prev = surface;
         if (surface) {
@@ -121,8 +125,10 @@ export default function App() {
           surface.style.setProperty('--shine', x - box.left + 'px ' + (y - box.top) + 'px');
         }
         const ocean = document.querySelector('.ocean');
-        ocean.style.setProperty('--x', (x / innerWidth - 0.5) * 18 + 'px');
-        ocean.style.setProperty('--y', (y / innerHeight - 0.5) * 12 + 'px');
+        if (ocean) {
+          ocean.style.setProperty('--x', (x / innerWidth - 0.5) * 14 + 'px');
+          ocean.style.setProperty('--y', (y / innerHeight - 0.5) * 10 + 'px');
+        }
       });
     }
     window.addEventListener('pointermove', follow, { passive: true });
@@ -159,7 +165,7 @@ export default function App() {
               { className: 'glass empty', role: 'alert' },
               h('h1', { className: 'empty-title' }, 'Не удалось загрузить подписки'),
               h('p', null, error),
-              h('button', { className: 'btn', onClick: load }, 'Попробовать снова'),
+              h('button', { type: 'button', className: 'btn btn-primary', onClick: load }, 'Попробовать снова'),
             )
           : state
             ? h(view, { state, actions: wrapped, notify, reload: load, onNavigate: navigate })
@@ -179,15 +185,21 @@ export default function App() {
 function Loading({ text }) {
   return h(
     'div',
-    { className: 'loading', role: 'status' },
-    h('img', { src: './mark.svg?v=velvet1', width: 60, height: 60, alt: '' }),
-    text,
+    { className: 'loading', role: 'status', 'aria-live': 'polite' },
+    h(
+      'div',
+      { className: 'glass loading-card' },
+      h('img', { src: './mark.svg?v=velvet1', width: 52, height: 52, alt: '' }),
+      h('span', null, text),
+    ),
   );
 }
 
 function Topbar({ user, state, navigate, notify, screen }) {
   const [pop, setPop] = useState('');
   const ref = useRef(null);
+  const bellRef = useRef(null);
+  const profileRef = useRef(null);
   const nearby = state?.subs.filter((s) => s.status === 'active' && s.daysLeft <= 7) || [];
   const go = (id) => {
     setPop('');
@@ -200,7 +212,11 @@ function Topbar({ user, state, navigate, notify, screen }) {
       if (!ref.current?.contains(e.target)) setPop('');
     };
     const close = (e) => {
-      if (e.key === 'Escape') setPop('');
+      if (e.key === 'Escape') {
+        const trigger = pop === 'bell' ? bellRef.current : profileRef.current;
+        setPop('');
+        trigger?.focus({ preventScroll: true });
+      }
     };
     document.addEventListener('pointerdown', outside);
     document.addEventListener('keydown', close);
@@ -231,9 +247,12 @@ function Topbar({ user, state, navigate, notify, screen }) {
       h(
         'button',
         {
+          ref: bellRef,
+          type: 'button',
           className: 'round bell',
           'aria-label': 'Ближайшие продления',
           'aria-expanded': pop === 'bell',
+          'aria-haspopup': 'dialog',
           onClick: () => toggle('bell'),
         },
         h(Icon, { name: 'bell', size: 21 }),
@@ -242,10 +261,13 @@ function Topbar({ user, state, navigate, notify, screen }) {
       h(
         'button',
         {
+          ref: profileRef,
+          type: 'button',
           className: 'round avatar',
           'aria-label': 'Профиль',
           'data-active': screen === 'settings' || screen === 'accounts',
           'aria-expanded': pop === 'profile',
+          'aria-haspopup': 'dialog',
           onClick: () => toggle('profile'),
         },
         user?.displayName
@@ -255,19 +277,36 @@ function Topbar({ user, state, navigate, notify, screen }) {
       pop &&
         h(
           'div',
-          { className: 'popover' },
+          {
+            className: 'popover',
+            role: 'dialog',
+            'aria-label': pop === 'profile' ? 'Профиль и разделы' : 'Ближайшие продления',
+          },
           pop === 'profile'
             ? h(
                 'div',
                 { className: 'stack-tight' },
                 h('strong', null, user?.displayName || 'Профиль'),
                 h('p', { className: 'small muted' }, user?.email || 'На этом устройстве'),
-                h('button', { onClick: () => go('accounts') }, h(Icon, { name: 'wallet' }), 'Счета'),
-                h('button', { onClick: () => go('settings') }, h(Icon, { name: 'gear' }), 'Настройки'),
+                h(
+                  'button',
+                  { type: 'button', onClick: () => go('accounts') },
+                  h(Icon, { name: 'wallet' }),
+                  'Счета',
+                ),
+                h(
+                  'button',
+                  { type: 'button', onClick: () => go('settings') },
+                  h(Icon, { name: 'gear' }),
+                  'Настройки',
+                ),
                 user &&
                   h(
                     'button',
-                    { onClick: () => signOutUser().catch(() => notify('Не удалось выйти', 'bad')) },
+                    {
+                      type: 'button',
+                      onClick: () => signOutUser().catch(() => notify('Не удалось выйти', 'bad')),
+                    },
                     h(Icon, { name: 'logout' }),
                     'Выйти',
                   ),
@@ -280,7 +319,7 @@ function Topbar({ user, state, navigate, notify, screen }) {
                   ? nearby.map((s) =>
                       h(
                         'button',
-                        { key: s.id, onClick: () => go('today') },
+                        { type: 'button', key: s.id, onClick: () => go('today') },
                         h(Brand, { ...s, small: true }),
                         h(
                           'span',
@@ -298,7 +337,7 @@ function Topbar({ user, state, navigate, notify, screen }) {
                   : h('p', { className: 'small muted' }, 'На ближайшую неделю продлений нет.'),
                 h(
                   'button',
-                  { className: 'pop-link', onClick: () => go('calendar') },
+                  { type: 'button', className: 'pop-link', onClick: () => go('calendar') },
                   'Открыть календарь',
                   h(Icon, { name: 'right' }),
                 ),
@@ -354,6 +393,20 @@ function Navigation({ screen, navigate }) {
       navigate(screens[g.index][0]);
     }
   }
+  function onKeyDown(e) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    const buttons = [...e.currentTarget.querySelectorAll('button')];
+    const current = buttons.indexOf(document.activeElement);
+    if (current === -1) return;
+    e.preventDefault();
+    const next =
+      e.key === 'Home'
+        ? 0
+        : e.key === 'End'
+          ? buttons.length - 1
+          : (current + (e.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
+    buttons[next]?.focus();
+  }
   return h(
     'nav',
     {
@@ -368,6 +421,7 @@ function Navigation({ screen, navigate }) {
       onPointerLeave: (e) => {
         if (!gesture.current?.active) finish(e);
       },
+      onKeyDown,
       onClickCapture: (e) => {
         if (suppressClick.current && e.detail) {
           e.stopPropagation();

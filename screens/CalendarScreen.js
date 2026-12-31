@@ -1,5 +1,5 @@
 import { Brand } from '../components/Brand.js';
-import { Forecast } from '../components/Insights.js?v=glass1';
+import { Forecast } from '../components/Insights.js?v=velvet2';
 import { forecast, total } from '../insights.js';
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from '../vendor/react-jsx-runtime.js';
 import { useMemo, useState } from '../vendor/react-shim.js';
@@ -7,6 +7,7 @@ import { ScreenHead } from '../components/Parts.js?v=glass1';
 import { Icon } from '../components/Icon.js?v=glass1';
 import { MONTHS_GEN, WEEKDAYS, money, money2, toISO, whenLabel, diffDays } from '../lib.js';
 import { downloadIcs } from '../ics.js';
+const fmt = (n, currency) => (Number.isInteger(n) ? money(n, currency) : money2(n, currency));
 export function CalendarScreen({ state, notify }) {
   const [cursor, setCursor] = useState(() => {
     const [y, m] = state.meta.today.split('-').map(Number);
@@ -54,10 +55,11 @@ export function CalendarScreen({ state, notify }) {
   const eventLabel = (sub, days) =>
     [
       sub.title,
-      money2(sub.amount, sub.currency),
+      fmt(sub.amount, sub.currency),
       sub.manual ? 'вручную' : 'автопродление',
       whenLabel(days),
     ].join(' · ');
+  const hasManual = events.some((e) => e.manual);
   const shift = (delta) => {
     setCursor((prev) => {
       const next = new Date(prev.year, prev.month + delta, 1, 12);
@@ -144,7 +146,7 @@ export function CalendarScreen({ state, notify }) {
                           _jsx('span', { className: 'event-title', children: sub.title }),
                           _jsx('span', {
                             className: 'event-amount',
-                            children: money(sub.amount, sub.currency),
+                            children: fmt(sub.amount, sub.currency),
                           }),
                         ],
                       },
@@ -158,6 +160,11 @@ export function CalendarScreen({ state, notify }) {
           }),
         ],
       }),
+      hasManual &&
+        _jsx('p', {
+          className: 'micro muted cal-legend',
+          children: 'Пунктирная рамка — ручное продление. Нажмите на иконку, чтобы увидеть детали.',
+        }),
       _jsx(Forecast, { state }),
     ],
   });

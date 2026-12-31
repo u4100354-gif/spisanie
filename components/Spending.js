@@ -2,13 +2,16 @@ import { createElement as h, useMemo, useRef, useEffect, useState } from '../ven
 import { Icon } from './Icon.js?v=glass1';
 import { CATEGORIES, money, monthlyEquivalent, plural } from '../lib.js';
 import { price, rub } from '../insights.js';
-import { currentColor } from './Appearance.js?v=velvet1';
+import { currentColor } from './Appearance.js?v=velvet2';
 
-// Alternate lighter and deeper shades so neighbouring slices remain distinct.
-// Legend percentages also convey proportions without relying on colour.
-function tone(hex, i) {
-  const ratio = [0.14, 0.61, -0.18, 0.83, 0.39, -0.36, 0.72, 0.27, 0, 0.51, -0.26][i % 11];
-  const target = ratio < 0 ? 0 : 255;
+// Alternate richer and softer tonal steps from the single pigment so neighbouring
+// slices remain legible in both dark and light themes without washing out to white.
+function tone(hex, i, isLight) {
+  const ratios = isLight
+    ? [-0.14, 0.34, -0.34, 0.52, 0.12, -0.48, 0.42, -0.24, 0.24, -0.04, 0.6]
+    : [0.16, 0.54, -0.18, 0.68, 0.36, -0.34, 0.6, 0.26, 0, 0.44, -0.24];
+  const ratio = ratios[i % ratios.length];
+  const target = ratio < 0 ? 12 : 255;
   return (
     '#' +
     hex
@@ -25,15 +28,17 @@ function tone(hex, i) {
 }
 const tau = 2 * Math.PI;
 
-// Shade just the annulus, once per data change. The specular bands run around
-// the circumference. Short bevels preserve even very small slices.
-function drawRing(canvas, parts, sum) {
+// Shade just the annulus, once per data or theme change. Specular bands run around
+// the circumference; short bevels preserve even very small slices.
+function drawRing(canvas, parts, sum, isLight) {
+  if (!canvas) return;
   const size = 520;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const pixels = ctx.createImageData(size, size);
   let at = 0;
-  const arcs = (sum ? parts : [{ value: 1, color: '#848386' }]).map((part) => {
+  const emptyColor = isLight ? '#c2bec1' : '#58555c';
+  const arcs = (sum ? parts : [{ value: 1, color: emptyColor }]).map((part) => {
     const start = at;
     at += (part.value / (sum || 1)) * tau;
     return {
@@ -46,6 +51,7 @@ function drawRing(canvas, parts, sum) {
     };
   });
   const gloss = (d) => 1 / (1 + d * d);
+  const glintScale = isLight ? 0.72 : 1;
   for (let i = 0; i < size * size; i++) {
     const x = (i % size) + 0.5 - size / 2,
       y = Math.floor(i / size) + 0.5 - size / 2;
@@ -62,11 +68,12 @@ function drawRing(canvas, parts, sum) {
     const top = 0.5 + 0.5 * Math.cos(a + 0.9);
     const tint = 0.91 + 0.14 * top - 0.23 * radial + 0.12 * Math.cos(3 * a) - 0.22 * d * d;
     const glint =
-      (0.15 + 0.55 * top) * gloss((d - 0.85) * 24) +
-      0.25 * gloss((radial - 0.41) * 4) +
-      0.62 * gloss((a - 5.52) * 13) +
-      0.37 * gloss((a - 2.2) * 12) +
-      0.22 * cap;
+      ((0.14 + 0.48 * top) * gloss((d - 0.85) * 24) +
+        0.22 * gloss((radial - 0.41) * 4) +
+        0.54 * gloss((a - 5.52) * 13) +
+        0.32 * gloss((a - 2.2) * 12) +
+        0.2 * cap) *
+      glintScale;
     const j = i * 4;
     for (let k = 0; k < 3; k++) {
       const light = arc.rgb[k] * tint;
@@ -77,7 +84,7 @@ function drawRing(canvas, parts, sum) {
   ctx.putImageData(pixels, 0, 0);
 }
 
-function breakdown(list, rates, pigment) {
+function breakdown(list, rates, pigment, isLight) {
   const active = list.filter((s) => s.status === 'active');
   const map = new Map();
   let sum = 0,
@@ -96,7 +103,7 @@ function breakdown(list, rates, pigment) {
     .map(([category, value], i) => ({
       title: CATEGORIES[category] || category,
       value,
-      color: tone(pigment, i),
+      color: tone(pigment, i, isLight),
     }));
   return { parts, sum, count: active.length, missing };
 }
@@ -105,16 +112,30 @@ export function Spending({ list, rates, onNavigate }) {
   const [expanded, setExpanded] = useState(false);
   const [year, setYear] = useState(false);
   const [selected, setSelected] = useState(null);
+  const [appearance, setAppearance] = useState(() => ({
+    pigment: currentColor()[1],
+    isLight: document.documentElement.dataset.theme === 'light',
+  }));
   const canvas = useRef(null);
-  const [, pigment] = currentColor();
+
+  useEffect(() => {
+    const sync = () =>
+      setAppearance({
+        pigment: currentColor()[1],
+        isLight: document.documentElement.dataset.theme === 'light',
+      });
+    window.addEventListener('spisanie:appearance', sync);
+    return () => window.removeEventListener('spisanie:appearance', sync);
+  }, []);
+
   const { parts, sum, count, missing } = useMemo(
-    () => breakdown(list, rates, pigment),
-    [list, rates, pigment],
+    () => breakdown(list, rates, appearance.pigment, appearance.isLight),
+    [list, rates, appearance.pigment, appearance.isLight],
   );
   useEffect(() => {
-    drawRing(canvas.current, parts, sum);
+    drawRing(canvas.current, parts, sum, appearance.isLight);
     setSelected(null);
-  }, [parts, sum]);
+  }, [parts, sum, appearance.isLight]);
   const amount = money((selected?.value ?? sum) * (year ? 12 : 1));
   const label = year ? 'За год' : 'В месяц';
   return h(
@@ -126,11 +147,11 @@ export function Spending({ list, rates, onNavigate }) {
       h('h2', { className: 'panel-title' }, 'Расходы'),
       h(
         'div',
-        { className: 'segments' },
+        { className: 'segments', role: 'group', 'aria-label': 'Период расчёта' },
         [false, true].map((y) =>
           h(
             'button',
-            { key: String(y), 'aria-pressed': year === y, onClick: () => setYear(y) },
+            { type: 'button', key: String(y), 'aria-pressed': year === y, onClick: () => setYear(y) },
             y ? 'Год' : 'Месяц',
           ),
         ),
@@ -162,7 +183,12 @@ export function Spending({ list, rates, onNavigate }) {
       ),
       h(
         'button',
-        { className: 'mobile-total', onClick: () => setExpanded(!expanded), 'aria-expanded': expanded },
+        {
+          type: 'button',
+          className: 'mobile-total',
+          onClick: () => setExpanded(!expanded),
+          'aria-expanded': expanded,
+        },
         h('span', null, 'Расходы в месяц', h(Icon, { name: 'down', size: 15 })),
         h('strong', { key: sum, className: money(sum).length > 9 ? 'compact' : '' }, money(sum)),
         h('small', null, money(sum * 12), ' в год'),
@@ -177,9 +203,19 @@ export function Spending({ list, rates, onNavigate }) {
         { className: 'legend' },
         parts.map((part) =>
           h(
-            'div',
-            { key: part.title, onMouseEnter: () => setSelected(part), onMouseLeave: () => setSelected(null) },
-            h('i', { style: { background: part.color } }),
+            'button',
+            {
+              type: 'button',
+              key: part.title,
+              className: 'legend-row',
+              'aria-pressed': selected?.title === part.title,
+              onMouseEnter: () => setSelected(part),
+              onMouseLeave: () => setSelected(null),
+              onFocus: () => setSelected(part),
+              onBlur: () => setSelected(null),
+              onClick: () => setSelected((cur) => (cur?.title === part.title ? null : part)),
+            },
+            h('i', { style: { background: part.color }, 'aria-hidden': true }),
             h('span', null, part.title),
             h('small', null, part.value / sum < 0.01 ? '<1%' : Math.round((part.value / sum) * 100) + '%'),
             h('strong', null, money(part.value * (year ? 12 : 1))),
@@ -188,7 +224,7 @@ export function Spending({ list, rates, onNavigate }) {
       ),
       h(
         'button',
-        { className: 'detail-link', onClick: () => onNavigate('money') },
+        { type: 'button', className: 'detail-link', onClick: () => onNavigate('money') },
         'Все траты',
         h(Icon, { name: 'right', size: 14 }),
       ),

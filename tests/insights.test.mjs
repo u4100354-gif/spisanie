@@ -81,3 +81,27 @@ test('static entry reads more than 400 entries and date edits reset the renewal 
     assert.equal(after.subs[0].auto_renew,false);
     assert.deepEqual(after.charges.slice(0,410),db.charges);
 });
+test('static summary skips unknown currencies instead of converting one to one', async () => {
+    const {staticRequest} = await import('../static-api.js');
+    const due = addDays(todayISO(), 15);
+    const db = {
+        subs: [
+            { ...sub, id: 1, title: 'Known USD', amount: 10, currency: 'USD', next_charge_on: due },
+            { ...sub, id: 2, title: 'Unknown KZT', amount: 5000, charged: 5200, currency: 'KZT', next_charge_on: due },
+        ],
+        accounts: [],
+        nextId: 10,
+        settings: { rates: { RUB: 1, USD: 80 }, ratesAuto: false },
+        charges: [
+            { id: 1, subscription_id: 1, amount: 10, currency: 'USD', paid_on: '2031-12-10', status: 'paid' },
+            { id: 2, subscription_id: 2, amount: 5000, currency: 'KZT', paid_on: '2031-12-10', status: 'paid' },
+        ],
+    };
+    let raw = JSON.stringify(db);
+    globalThis.localStorage = { getItem: () => raw, setItem: (_, v) => { raw = v; } };
+    const state = await staticRequest('/state');
+    assert.equal(state.stats.monthly, 800);
+    assert.equal(state.stats.taxMonthly, 0);
+    assert.equal(state.stats.missingRates, 1);
+    assert.deepEqual(state.stats.byMonth, [{ month: '2031-12', amount: 800 }]);
+});
