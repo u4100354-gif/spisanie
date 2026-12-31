@@ -2,6 +2,7 @@ export const MONTHS_GEN = ['января', 'февраля', 'марта', 'ап
 export const MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 export const WEEKDAYS = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
 export const CATEGORIES = {
+    ai: 'ИИ',
     music: 'Музыка',
     video: 'Видео',
     software: 'Софт',

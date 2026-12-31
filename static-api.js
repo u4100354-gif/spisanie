@@ -1,5 +1,6 @@
 // @ts-nocheck
 // Статичная версия для GitHub Pages: данные в Firestore (если настроен Firebase) или в localStorage браузера.
+import { price } from './insights.js';
 import { advance, convert, diffDays, money, monthlyEquivalent, todayISO, PERIODS } from './domain.js';
 import { getCurrentUid, isFirebaseConfigured, loadUserDoc, saveUserDoc } from './firebase.js';
 const KEY = 'spisanie-static-v1';
@@ -128,14 +129,13 @@ async function summary(db) {
     const charges = db.charges
         .filter((c) => byId.has(c.subscription_id))
         .sort((a, b) => b.paid_on.localeCompare(a.paid_on))
-        .slice(0, 400)
         .map((c) => {
         const s = byId.get(c.subscription_id);
         return { ...c, title: s.title, category: s.category, glyph: s.glyph, amountLabel: money(c.amount, c.currency) };
     });
     const byMonth = new Map();
     for (const c of charges) {
-        if (c.status === 'skipped')
+        if (c.status !== 'paid')
             continue;
         const key = c.paid_on.slice(0, 7);
         byMonth.set(key, (byMonth.get(key) || 0) + convert(c.amount, c.currency, rates));
@@ -200,13 +200,13 @@ function clean(input, existing = {}) {
         next_charge_on: /^\d{4}-\d{2}-\d{2}$/.test(next) ? next : todayISO(),
         trial: input.trial === undefined ? !!existing.trial : !!input.trial,
         auto_renew: input.auto_renew === undefined ? existing.auto_renew ?? true : !!input.auto_renew,
-        remind_days: input.remind_days === undefined ? existing.remind_days ?? null : Number(input.remind_days),
+        remind_days: input.remind_days === undefined ? existing.remind_days ?? null : input.remind_days == null ? null : Number(input.remind_days),
         status: ['active', 'paused', 'cancelled'].includes(input.status) ? input.status : existing.status || 'active',
         cancel_url: String(input.cancel_url ?? existing.cancel_url ?? '') || null,
         note: String(input.note ?? existing.note ?? '').slice(0, 400) || null,
         glyph: String(input.glyph ?? existing.glyph ?? '').slice(0, 3) || null,
         accent: String(input.accent ?? existing.accent ?? '').slice(0, 20) || null,
-        anchor_day: existing.anchor_day ?? Number(String(next).slice(8, 10)),
+        anchor_day: next === existing.next_charge_on && existing.anchor_day ? existing.anchor_day : Number(String(next).slice(8, 10)),
         charged: input.charged === undefined ? existing.charged ?? null : (Number(input.charged) > 0 ? Math.round(Number(input.charged) * 100) / 100 : null),
         updated_at: nowISO(),
     };
@@ -243,7 +243,7 @@ export async function staticRequest(path, init = {}) {
             return { ok: true };
         }
         if (action === 'renew') {
-            db.charges.push({ id: db.nextId++, subscription_id: sub.id, paid_on: sub.next_charge_on, amount: sub.amount, currency: sub.currency, status: body.status === 'skipped' ? 'skipped' : 'paid' });
+            db.charges.push({ id: db.nextId++, subscription_id: sub.id, paid_on: sub.next_charge_on, amount: body.status === 'skipped' ? sub.amount : price(sub), currency: sub.currency, status: body.status === 'skipped' ? 'skipped' : 'paid' });
             sub.next_charge_on = advance(sub.next_charge_on, sub.period, sub.period_days, sub.anchor_day || null);
             await save(db);
             return withDays(sub);

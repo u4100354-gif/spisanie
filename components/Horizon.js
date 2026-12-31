@@ -1,23 +1,22 @@
+import { forecast } from '../insights.js';
 import { jsx as _jsx, jsxs as _jsxs } from "../vendor/react-jsx-runtime.js";
-import { addDays, convert, diffDays, money } from '../lib.js';
+import { addDays, diffDays, money } from '../lib.js';
 // Полоса горизонта: 30 дней вперёд, высота столбца — сумма списаний дня.
 export function Horizon({ subs, today, rates, }) {
     const days = Array.from({ length: 30 }, (_, i) => addDays(today, i));
     const buckets = new Map();
     for (const day of days)
         buckets.set(day, { total: 0, items: [] });
-    for (const sub of subs) {
-        if (sub.status !== 'active')
-            continue;
-        const key = sub.next_charge_on;
-        const bucket = buckets.get(key);
-        if (!bucket)
-            continue;
-        bucket.total += convert(sub.amount, sub.currency, rates);
-        bucket.items.push(sub);
+    const events = forecast(subs, today, days[29], rates);
+    for (const event of events) {
+        if (event.manual || event.rub == null) continue;
+        const bucket = buckets.get(event.date);
+        bucket.total += event.rub;
+        bucket.items.push(event);
     }
-    const max = Math.max(1, ...[...buckets.values()].map((b) => b.total));
-    return (_jsxs("section", { className: "horizon", "aria-labelledby": "horizon-title", children: [_jsxs("div", { className: "horizon-head", children: [_jsx("h2", { className: "horizon-title", id: "horizon-title", children: "\u0411\u043B\u0438\u0436\u0430\u0439\u0448\u0438\u0435 30 \u0434\u043D\u0435\u0439" }), _jsxs("span", { className: "horizon-scale", children: [money(max), " \u0432 \u043F\u0438\u043A\u0435"] })] }), _jsx("div", { className: "horizon-track", children: _jsx("div", { className: "horizon-ticks", children: days.map((day, index) => {
+    const peak = Math.max(0, ...[...buckets.values()].map(b => b.total));
+    const max = peak || 1;
+    return (_jsxs("section", { className: "horizon", "aria-labelledby": "horizon-title", children: [_jsxs("div", { className: "horizon-head", children: [_jsx("h2", { className: "horizon-title", id: "horizon-title", children: "Автопродления за 30 дней" }), _jsxs("span", { className: "horizon-scale", children: [money(peak), " в пике", events.some(e => !e.manual && e.rub == null) ? " · нет всех курсов" : ""] })] }), _jsx("div", { className: "horizon-track", children: _jsx("div", { className: "horizon-ticks", children: days.map((day, index) => {
                         const bucket = buckets.get(day);
                         const height = bucket.total > 0 ? Math.max(6, (bucket.total / max) * 100) : 0;
                         const hot = bucket.total > 0 && diffDays(today, day) <= 7;

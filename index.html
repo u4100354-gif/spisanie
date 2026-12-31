@@ -2060,6 +2060,35 @@ textarea.input {
     padding-left: 4rem;
   }
 }
+
+/* История, сравнение тарифов и календарь */
+.insights .panel-head, .horizon-head { flex-wrap: wrap; gap: var(--space-2); margin: 0; }
+.insights .select { width: auto; max-width: 100%; font-size: var(--text-small); }
+.insights .row { cursor: default; grid-template-columns: 2.75rem minmax(0,1fr) auto; }
+.insights .row-day { font-size: 1.15rem; }
+.insights .row-meta, .insights .row-title { white-space: normal; overflow-wrap: anywhere; }
+.insights .ai-row { grid-template-columns: minmax(0,1fr) minmax(0,1fr) 9rem; }
+.ai-row .cat-fill { display: block; background: var(--amber); }
+.ai-row[data-status="paused"] .cat-fill { background: var(--ink-3); }
+.ai-row[data-status="paused"] .row-amount { text-decoration: none; }
+.insights .bar-col { border: none; background: transparent; padding: 0; cursor: pointer; }
+.insights .bar-col[aria-pressed="true"] .bar-label { color: var(--amber); font-weight: bold; }
+.insights .bar { max-height: calc(100% - 1.5rem); }
+.insights .bars { border-bottom: none; }
+.forecast-totals { display: flex; flex-wrap: wrap; gap: var(--space-5); margin: var(--space-3) 0; }
+.forecast-totals .row-side { align-items: flex-start; }
+.forecast-totals .row-amount { font-size: var(--text-title); }
+.cal-item { border-block: 0; border-right: 0; min-width: 0; }
+@media (max-width: 360px) { .tabbar button { font-size: 0.6rem; } }
+.cal-item[data-manual="true"] { border-left: 2px dashed var(--ink-3); background: transparent; }
+@media (max-width: 720px) {
+  .insights .ai-row { grid-template-columns: minmax(0,1fr) auto; }
+  .ai-row .cat-track { grid-column: 1 / -1; grid-row: 2; }
+  .insights .row { gap: var(--space-2); padding-inline: 0; }
+  .insights .bars { gap: 2px; height: 9rem; }
+  .insights .bar-label { font-size: clamp(0.55rem, 2.65vw, 0.75rem); }
+  .insights .row-amount { font-size: var(--text-small); }
+}
 </style>
   </head>
   <body>
