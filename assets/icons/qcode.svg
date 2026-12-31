@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="QCode.cc">
+  <!-- Kept byte-compatible with the qcode_logo macro in
+       app/templates/components/_logo.html. Differences are intentional:
+       no width/height (scales to any icon slot), no CSS drop-shadow (browsers and
+       operating systems add their own), and a fixed `f` id prefix.
+       The Q is geometry, not <text>: the machine that rasterises this only has
+       DejaVu/Liberation installed and its Q looks nothing like the one visitors see. -->
+  <defs>
+    <linearGradient id="qcl-f-body" x1="0" y1="0" x2=".32" y2="1">
+      <stop offset="0" stop-color="#ea8f6e"/><stop offset=".42" stop-color="#de8060"/>
+      <stop offset=".62" stop-color="#d97757"/><stop offset="1" stop-color="#b3512b"/>
+    </linearGradient>
+    <radialGradient id="qcl-f-glow" cx=".5" cy="1.04" r=".78">
+      <stop offset="0" stop-color="#ffc7a4" stop-opacity=".42"/>
+      <stop offset=".45" stop-color="#ffb083" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#ff9d68" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="qcl-f-sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".30"/>
+      <stop offset=".24" stop-color="#ffffff" stop-opacity=".11"/>
+      <stop offset=".52" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="qcl-f-rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".62"/>
+      <stop offset=".34" stop-color="#ffffff" stop-opacity=".07"/>
+      <stop offset=".68" stop-color="#5c2410" stop-opacity=".05"/>
+      <stop offset="1" stop-color="#5c2410" stop-opacity=".34"/>
+    </linearGradient>
+    <linearGradient id="qcl-f-glyph" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#fffaf7"/>
+      <stop offset="1" stop-color="#f7ddd1"/>
+    </linearGradient>
+    <filter id="qcl-f-cast" x="-25%" y="-25%" width="150%" height="150%"
+            color-interpolation-filters="sRGB">
+      <feDropShadow dx=".45" dy="1.25" stdDeviation=".85" flood-color="#4d1c08" flood-opacity=".45"/>
+    </filter>
+    <g id="qcl-f-q" fill="none" stroke-linecap="round">
+      <circle cx="31.4" cy="31.4" r="14.5" stroke-width="7.8"/>
+      <path d="M42.1 42.1L48.2 48.2" stroke-width="7.6"/>
+    </g>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#qcl-f-body)"/>
+  <rect width="64" height="64" rx="14" fill="url(#qcl-f-glow)"/>
+  <rect width="64" height="64" rx="14" fill="url(#qcl-f-sheen)"/>
+  <use href="#qcl-f-q" transform="translate(0 -.65)" stroke="#ffffff" opacity=".34"/>
+  <use href="#qcl-f-q" stroke="url(#qcl-f-glyph)" filter="url(#qcl-f-cast)"/>
+  <rect x=".75" y=".75" width="62.5" height="62.5" rx="13.25" fill="none"
+        stroke="url(#qcl-f-rim)" stroke-width="1.5"/>
+</svg>

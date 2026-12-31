@@ -1,98 +1,246 @@
 // Run with Node and Playwright installed. No network or personal browser profile.
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || (existsSync(chrome) ? chrome : undefined) });
+const useWebkit = process.argv.includes('--webkit');
+const browser = useWebkit
+  ? await webkit.launch()
+  : await chromium.launch({
+      executablePath: process.env.CHROME_BIN || (existsSync(chrome) ? chrome : undefined),
+    });
 const base = 'https://test.invalid/spisanie/';
-const defaults = { amount: 125, currency: 'RUB', category: 'software', status: 'active', period: 'weekly',
-    auto_renew: true, next_charge_on: '2032-03-01', created_at: '2032-02-01' };
+const defaults = {
+  amount: 125,
+  currency: 'RUB',
+  category: 'software',
+  status: 'active',
+  period: 'weekly',
+  auto_renew: true,
+  next_charge_on: '2032-03-01',
+  created_at: '2032-02-01',
+};
 const db = {
-    settings: {ratesAuto: false, rates: {RUB: 1, USD: 80}}, nextId: 100, accounts: [],
-    subs: [
-        { ...defaults, id: 1, title: 'Gamma AI', charged: 130 },
-        { ...defaults, id: 2, title: 'Delta AI', period: 'yearly', amount: 120, currency: 'USD', auto_renew: false, next_charge_on: '2032-03-14' },
-        { ...defaults, id: 3, title: 'Alpha AI', status: 'paused' },
-        { ...defaults, id: 4, title: 'Beta AI', status: 'cancelled' },
-    ],
-    charges: Array.from({length: 15}, (_, i) => ({ id: i+10, subscription_id: 1, amount: 10.25,
-        currency: 'RUB', paid_on: i ? '2032-02-12' : '2031-12-30', status: i < 13 ? 'paid' : i === 13 ? 'expected' : 'skipped' })),
+  settings: { ratesAuto: false, rates: { RUB: 1, USD: 80 } },
+  nextId: 100,
+  accounts: [],
+  subs: [
+    { ...defaults, id: 1, title: 'Gamma AI', charged: 130 },
+    {
+      ...defaults,
+      id: 2,
+      title: 'Delta AI',
+      period: 'yearly',
+      amount: 120,
+      currency: 'USD',
+      auto_renew: false,
+      next_charge_on: '2032-03-14',
+    },
+    { ...defaults, id: 3, title: 'Alpha AI', status: 'paused' },
+    { ...defaults, id: 4, title: 'Beta AI', status: 'cancelled' },
+  ],
+  charges: Array.from({ length: 15 }, (_, i) => ({
+    id: i + 10,
+    subscription_id: 1,
+    amount: 10.25,
+    currency: 'RUB',
+    paid_on: i ? '2032-02-12' : '2031-12-30',
+    status: i < 13 ? 'paid' : i === 13 ? 'expected' : 'skipped',
+  })),
 };
 try {
-    for (const width of [1440,390,320]) {
-        const page = await browser.newPage({ viewport: {width, height: 900}, timezoneId:'Asia/Vladivostok', colorScheme: width === 390 ? 'dark' : 'light' });
-        page.setDefaultTimeout(4500);
-        const errors = [];
-        page.on('pageerror', e => errors.push(e.message));
-        await page.route('**/*', async route => {
-            const url = route.request().url();
-            if (!url.startsWith(base)) return route.abort();
-            const file = url.slice(base.length) || 'index.html';
-            if (!/^[\w.\/-]+$/.test(file) || file.includes('..')) return route.abort();
-            const body = await readFile(new URL('../' + file, import.meta.url));
-            await route.fulfill({ body, contentType: file.endsWith('.js') ? 'text/javascript' : file.endsWith('.html') ? 'text/html' : 'application/octet-stream' });
+  for (const width of [1440, 390, 320, 430]) {
+    const page = await browser.newPage({
+      viewport: { width, height: width === 390 ? 659 : 900 },
+      hasTouch: width < 600,
+      isMobile: width < 600,
+      reducedMotion: width === 320 ? 'reduce' : 'no-preference',
+      timezoneId: 'Asia/Vladivostok',
+      colorScheme: width === 390 ? 'dark' : 'light',
+    });
+    page.setDefaultTimeout(8000);
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.route('**/*', async (route) => {
+      const url = route.request().url();
+      if (!url.startsWith(base)) return route.abort();
+      const file = url.slice(base.length).split('?')[0] || 'index.html';
+      if (!/^[\w.\/-]+$/.test(file) || file.includes('..')) return route.abort();
+      const body = await readFile(new URL('../' + file, import.meta.url));
+      const formats = {
+        js: 'text/javascript',
+        html: 'text/html',
+        css: 'text/css',
+        svg: 'image/svg+xml',
+        webp: 'image/webp',
+        woff2: 'font/woff2',
+      };
+      await route.fulfill({
+        body,
+        contentType: formats[file.split('.').pop()] || 'application/octet-stream',
+      });
+    });
+    await page.clock.setFixedTime(new Date('2032-03-01T01:00:00Z'));
+    await page.addInitScript((fixture) => {
+      window.__FIREBASE_CONFIG__ = {};
+      localStorage.setItem('spisanie-static-v1', JSON.stringify(fixture));
+    }, db);
+    await page.goto(base);
+    const nav = (name) => page.locator('nav button:visible').filter({ hasText: name }).first().click();
+    const fits = async () =>
+      assert.ok(
+        await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+        'horizontal overflow at ' + width,
+      );
+    const snap = async (name) => {
+      if (process.argv.includes('--preview'))
+        await page.screenshot({
+          path: '..' + '/' + name + width + '.png',
+          fullPage: true,
+          animations: 'disabled',
         });
-        await page.clock.setFixedTime(new Date('2032-03-01T01:00:00Z'));
-        await page.addInitScript(fixture => {
-            window.__FIREBASE_CONFIG__ = {};
-            localStorage.setItem('spisanie-static-v1', JSON.stringify(fixture));
-        }, db);
-        await page.goto(base);
-        const nav = name => page.locator('nav button:visible').filter({hasText: name}).first().click();
-        const fits = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'horizontal overflow at ' + width);
-        const snap = async name => {
-            if (process.argv.includes('--preview')) await page.screenshot({path: '..' + '/' + name + width + '.png',fullPage:true,animations:'disabled'});
-        };
-        try {
-            await page.getByText('Автопродления за 30 дней').waitFor();
-            await nav('Траты');
-            const history = page.locator('section[aria-labelledby=history-title]');
-            await history.waitFor();
-            assert.match(await page.locator('.grid-3').innerText(), /1 363 ₽/);
-            assert.match(await history.innerText(), /133,25/);
-            assert.equal(await history.locator('.row').count(), 10);
-            await history.getByText(/Показать ещё/).click();
-            assert.equal(await history.locator('.row').count(), 15);
-            await history.locator('button.bar-col').nth(10).click();
-            assert.match(await history.innerText(), /123 ₽/);
-            await history.getByLabel('Статус операции').selectOption('expected');
-            assert.equal(await history.locator('.row').count(), 1);
-            await history.getByLabel('Статус операции').selectOption('');
-            await history.getByLabel('Месяц операций').selectOption('2031-12');
-            assert.equal(await history.locator('.row').count(), 1);
-            const providers = page.locator('section[aria-labelledby=providers-title]');
-            assert.equal(await providers.locator('.row').count(), 3);
-            assert.match(await providers.innerText(), /1 363,33/);
-            assert.doesNotMatch(await providers.innerText(), /Beta AI/);
-            await snap('analytics');
-            await fits();
-            await nav('Календарь');
-            const forecast = page.locator('section[aria-labelledby=cal-list]');
-            await forecast.waitFor();
-            assert.equal(await forecast.locator('.row').count(), 6);
-            assert.match(await forecast.innerText(), /650 ₽/);
-            assert.match(await forecast.innerText(), /9 600 ₽/);
-            const download = page.waitForEvent('download');
-            await forecast.getByText('Скачать CSV').click();
-            assert.match((await download).suggestedFilename(), /forecast-2032-03-01.csv/);
-            await snap('calendar');
-            await fits();
-            await forecast.getByText('7 дней').click();
-            assert.equal(await forecast.locator('.row').count(), 1);
-            await forecast.getByText('14 дней').click();
-            assert.equal(await forecast.locator('.row').count(), 3);
-            await page.getByLabel('Следующий месяц').click();
-            assert.ok(await page.locator('.cal-item').count() >= 4);
-            assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('spisanie-static-v1'))),db);
-            assert.deepEqual(errors, []);
-            console.log('PASS',width,'history, filters, AI, calendar, forecast, unchanged storage');
-        } catch (e) {
-            console.error(errors, (await page.locator('body').innerText()).slice(0,600));
-            await snap('error');
-            throw e;
-        }
-        await page.close();
+    };
+    try {
+      const rows = page.locator('.service-list .service-row');
+      await rows.first().waitFor();
+      assert.equal(await rows.count(), 4);
+      assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+      assert.equal(await page.locator('nav button').count(), 6);
+      const dock = await page.locator('.tabbar').boundingBox();
+      assert.ok(dock.x > 0 && dock.y + dock.height < page.viewportSize().height, 'floating Dock');
+      await fits();
+      await page.getByLabel('Поиск по подпискам').fill('dElTa');
+      assert.equal(await rows.count(), 1);
+      await page.getByLabel('Очистить поиск').click();
+      await page.getByRole('button', { name: 'На паузе', exact: true }).click();
+      assert.equal(await rows.count(), 1);
+      await page.getByRole('button', { name: 'Все', exact: true }).click();
+      await page.getByLabel('Сортировка').selectOption('title');
+      assert.match(await rows.first().innerText(), /Alpha/);
+      if (width < 600) {
+        await page.locator('.mobile-total').click();
+        assert.ok(await page.locator('.legend').isVisible());
+        await page.locator('.mobile-total').click();
+      } else {
+        await page.getByRole('button', { name: 'Год', exact: true }).click();
+        assert.match(await page.locator('.ring-desktop').innerText(), /16 360/);
+        await page.getByRole('button', { name: 'Месяц', exact: true }).click();
+      }
+      await page.getByRole('button', { name: /Открыть Gamma AI/ }).click();
+      await page.getByRole('dialog').waitFor();
+      await page
+        .getByRole('dialog')
+        .evaluate((el) => Promise.all(el.getAnimations().map((anim) => anim.finished)));
+      const bottom = await page.getByRole('button', { name: 'Сохранить', exact: true }).boundingBox();
+      assert.ok(
+        bottom.y + bottom.height <= page.viewportSize().height + 1,
+        'save reachable ' + JSON.stringify(bottom),
+      );
+      await page.getByRole('button', { name: 'Закрыть', exact: true }).click();
+      await page.getByRole('button', { name: 'Добавить подписку' }).click();
+      await page.locator('#preset-search').fill('ChatGPT');
+      await page.locator('.preset-chip').first().click();
+      assert.match(await page.locator('#sub-title').inputValue(), /ChatGPT/);
+      await page.keyboard.press('Escape');
+      await page.getByRole('dialog').waitFor({ state: 'hidden' });
+      await page.getByRole('button', { name: 'Профиль' }).click();
+      await page.locator('.popover').getByText('Настройки').click();
+      await page.getByText('Светлая', { exact: true }).click();
+      assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
+      await page.getByText('Тёмная', { exact: true }).click();
+      await nav('Счета');
+      await page.getByRole('button', { name: 'Добавить счёт' }).first().click();
+      await page.locator('#acc-title').waitFor();
+      await fits();
+      if (width === 1440) {
+        const start = await page.getByRole('navigation').getByText('Счета').boundingBox();
+        const end = await page.getByRole('navigation').getByText('Сегодня').boundingBox();
+        await page.mouse.move(start.x + 10, start.y + 5);
+        await page.mouse.down();
+        await page.mouse.move(end.x + 10, end.y + 5, { steps: 10 });
+        await page.mouse.up();
+      } else await nav('Сегодня');
+      await page.getByText('Автопродления за 30 дней').waitFor();
+      await fits();
+      await nav('Траты');
+      const history = page.locator('section[aria-labelledby=history-title]');
+      await history.waitFor();
+      assert.match(await page.locator('.grid-3').innerText(), /1 363 ₽/);
+      assert.match(await history.innerText(), /133,25/);
+      assert.equal(await history.locator('.row').count(), 10);
+      await history.getByText(/Показать ещё/).click();
+      assert.equal(await history.locator('.row').count(), 15);
+      await history.locator('button.bar-col').nth(10).click();
+      assert.match(await history.innerText(), /123 ₽/);
+      await history.getByLabel('Статус операции').selectOption('expected');
+      assert.equal(await history.locator('.row').count(), 1);
+      await history.getByLabel('Статус операции').selectOption('');
+      await history.getByLabel('Месяц операций').selectOption('2031-12');
+      assert.equal(await history.locator('.row').count(), 1);
+      const providers = page.locator('section[aria-labelledby=providers-title]');
+      assert.equal(await providers.locator('.row').count(), 3);
+      assert.match(await providers.innerText(), /1 363,33/);
+      assert.doesNotMatch(await providers.innerText(), /Beta AI/);
+      await snap('analytics');
+      await fits();
+      await nav('Календарь');
+      const forecast = page.locator('section[aria-labelledby=cal-list]');
+      await forecast.waitFor();
+      assert.equal(await forecast.locator('.row').count(), 6);
+      assert.match(await forecast.innerText(), /650 ₽/);
+      assert.match(await forecast.innerText(), /9 600 ₽/);
+      const download = page.waitForEvent('download');
+      await forecast.getByText('Скачать CSV').click();
+      assert.match((await download).suggestedFilename(), /forecast-2032-03-01.csv/);
+      await snap('calendar');
+      await fits();
+      await forecast.getByText('7 дней').click();
+      assert.equal(await forecast.locator('.row').count(), 1);
+      await forecast.getByText('14 дней').click();
+      assert.equal(await forecast.locator('.row').count(), 3);
+      await page.getByLabel('Следующий месяц').click();
+      assert.ok((await page.locator('.cal-item').count()) >= 4);
+      assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('spisanie-static-v1'))), db);
+      // Exercise writes only in the temporary test browser.
+      if (width === 390) {
+        await nav('Подписки');
+        await page.getByRole('button', { name: 'Добавить подписку' }).click();
+        await page.locator('#sub-title').fill('Лунный архив');
+        await page.locator('#sub-amount').fill('374,5');
+        await page.getByRole('button', { name: 'Добавить', exact: true }).click();
+        const added = page.getByRole('button', { name: /Открыть Лунный архив/ });
+        await added.click();
+        assert.equal(await page.locator('#sub-amount').inputValue(), '374.5');
+        await page.locator('#sub-note').fill('Тест');
+        await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+        await page.getByRole('dialog').waitFor({ state: 'hidden' });
+        await added.click();
+        assert.equal(await page.locator('#sub-note').inputValue(), 'Тест');
+        await page.getByRole('dialog').getByText('На паузу', { exact: true }).click();
+        await page.getByRole('dialog').waitFor({ state: 'hidden' });
+        const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('spisanie-static-v1')));
+        assert.equal(saved.subs.length, db.subs.length + 1);
+        assert.equal(saved.subs.at(-1).status, 'paused');
+        assert.deepEqual(saved.subs.slice(0, -1), db.subs);
+        assert.deepEqual(saved.charges, db.charges);
+        console.log('PASS isolated add, edit and pause');
+      }
+      assert.deepEqual(errors, []);
+      console.log(
+        'PASS',
+        useWebkit ? 'WebKit' : 'Chrome',
+        width,
+        'Dock, library, sheets, themes, today, accounts, history, filters, AI, calendar, forecast, unchanged records',
+      );
+    } catch (e) {
+      console.error(errors, (await page.locator('body').innerText()).slice(0, 600));
+      await snap('error');
+      throw e;
     }
-} finally { await browser.close(); }
+    await page.close();
+  }
+} finally {
+  await browser.close();
+}
